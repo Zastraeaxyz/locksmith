@@ -478,7 +478,7 @@ func TestProgressRealDoubleSession(t *testing.T) {
 		t.Errorf("state still contains noisy copy: %q", text)
 	}
 	forecast := progressForecastText(lock, state, events, observations, infos, now)
-	if !strings.Contains(forecast, "Greens left: ~") || !strings.Contains(forecast, "Max possible time:") {
+	if !strings.Contains(forecast, "Greens left: ~") || !strings.Contains(forecast, "Estimate remaining time:") {
 		t.Errorf("forecast = %q", forecast)
 	}
 }
@@ -575,7 +575,7 @@ func TestProgressForecastText(t *testing.T) {
 		{Timestamp: cs.Time{Time: now.Add(-time.Hour)}, EventType: 6, Card: "g"},
 		{Timestamp: cs.Time{Time: now.Add(-30 * time.Minute)}, EventType: 6, Card: "f"},
 	}, nil, nil, now)
-	for _, want := range []string{"Greens left: ~3", "Max possible time: 5hrs"} {
+	for _, want := range []string{"Greens left: ~3", "Estimate remaining time: 5hrs"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("hidden forecast missing %q:\n%s", want, text)
 		}
@@ -597,7 +597,7 @@ func TestProgressForecastText(t *testing.T) {
 		cards:          cs.Deck{cs.CardRed: 3, cs.CardGreen: 2, cs.CardFreeze: 1, cs.CardReset: 1, cs.CardYellow: 2, cs.CardGoAgain: 1},
 	}
 	text = progressForecastText(lock, visible, nil, nil, nil, now)
-	for _, want := range []string{"Greens left: 2", "Max possible time: 4hrs"} {
+	for _, want := range []string{"Greens left: 2", "Estimate remaining time: 4hrs"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("visible forecast missing %q:\n%s", want, text)
 		}
@@ -655,7 +655,7 @@ func TestProgressCannotFinishWhenGreensExceedDeck(t *testing.T) {
 		t.Fatal("an impossible green requirement should not be reported as reachable")
 	}
 	text := progressForecastText(lock, state, nil, nil, nil, time.Now())
-	if strings.Contains(text, "Max possible time") || strings.Contains(text, "not reachable") {
+	if strings.Contains(text, "Estimate remaining time") || strings.Contains(text, "not reachable") {
 		t.Fatalf("impossible forecast should omit the time line: %q", text)
 	}
 }
