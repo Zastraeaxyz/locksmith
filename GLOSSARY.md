@@ -69,8 +69,21 @@ The card set a card lock draws from.
 _Avoid_: Pile, stack
 
 **Draw**:
-One pick from a deck, recorded as an entry in the lock log and the draw board.
+One card taken from a deck, recorded as an entry in the lock log and the draw
+board. A draw may or may not consume a pick.
 _Avoid_: Pick, pull, turn
+
+**Pick**:
+One available ChastiSafe draw. A card lock accrues one pick every draw
+interval, up to the template's maximum. Red, sticky, freeze, arctic, and stun
+consume a pick. Green, yellow, double, reset, dice, pink, and go again do not,
+so the lockee can keep drawing. Cumulative picks stack, and a stun wipes them.
+_Avoid_: Draw, charge, token
+
+**Draw interval**:
+The time a card lock takes to accrue one pick. A red card returns the lock to
+waiting. A freeze pauses accrual.
+_Avoid_: Regularity, timer
 
 **Ready to unlock**:
 A lock state with nothing left to draw, so the device may be opened.

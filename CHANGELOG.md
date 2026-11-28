@@ -11,6 +11,7 @@ Notable changes to Locksmith, newest first.
 
 ### Changed
 
+- Draws now mean ChastiSafe picks. Red, sticky, freeze, arctic, and stun consume a pick; green, yellow, double, reset, dice, pink, and go again do not. The draw board's used counter follows that rule, and `/lock progress` counts picks used and stun losses.
 - The documentation command is now `/help`. `/about` and `/help` are the two documentation commands. The old help guide is gone; the full command reference lives on `/help`, and `/about` carries the install and repository links. The private login reply still includes the short command guide.
 - `/lock progress` daily blocks are more compact: the green tally replaces the all-greens note, the per-day card breakdown and removed-card line are gone, the UTC header is removed, and the day label omits the year. Deck changes use signed deltas, the draw board summary signs red and green removals, the whole-lock draw tally is labeled `Drawn`, and the day header counts cards. The daily line counts ChastiSafe draws used, and a stun shows how many available draws it wiped. The top section estimates greens left and shows the maximum possible time from consuming cards and known stun losses.
 - Locksmith stores small deck snapshots for active locks, so `/lock progress` can report exact deck and double up counts after a lock has been running. Hidden decks store only the count, never their card faces.
