@@ -71,6 +71,17 @@ func writeCardEmoji(b *strings.Builder, card cs.Card) {
 	}
 }
 
+// cardConsumesDraw reports whether a drawn card uses one of ChastiSafe's picks.
+// Greens, yellows, doubles, resets, dice, pink, and go again let the lockee
+// keep drawing.
+func cardConsumesDraw(card cs.Card) bool {
+	switch card {
+	case cs.CardRed, cs.CardSticky, cs.CardFreeze, cs.CardArctic, cs.CardStun:
+		return true
+	}
+	return false
+}
+
 // cardLogLabel names a card in the draw log.
 func cardLogLabel(card cs.Card) string {
 	switch card {

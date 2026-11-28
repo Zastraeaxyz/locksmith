@@ -143,7 +143,7 @@ func TestDrawEmbedFinishedSummary(t *testing.T) {
 		"1. " + cardEmojiMarkup(cs.CardYellowP3) + " Yellow +3",
 		"2. " + cardEmojiMarkup(cs.CardRed) + " Red card",
 		"3. " + cardEmojiMarkup(cs.CardDoubleUp) + " Double up card",
-		"3 used · 0 left",
+		"1 used · 0 left",
 		"Next draw <t:",
 		"Summary: " + cardEmojiMarkup(cs.CardRed) + " -1 red, " + cardEmojiMarkup(cs.CardGreen) + " 0 green, " + cardEmojiMarkup(cs.CardYellow) + " +3 red, " + cardEmojiMarkup(cs.CardDoubleUp) + " 1 double up, last card was " + cardEmojiMarkup(cs.CardDoubleUp) + ", 0 remaining",
 	} {
@@ -583,5 +583,22 @@ func TestDrawAutoNote(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDrawsConsumedCountsOnlyConsumingCards(t *testing.T) {
+	entries := []drawEntry{
+		{card: cs.CardGreen},
+		{card: cs.CardRed},
+		{card: cs.CardYellowP2},
+		{card: cs.CardStun},
+		{card: cs.CardDoubleUp},
+		{card: cs.CardFreeze},
+		{card: cs.CardReset},
+		{card: cs.CardArctic},
+		{card: cs.CardGoAgain},
+	}
+	if got := drawsConsumed(entries); got != 4 {
+		t.Fatalf("draws consumed = %d, want red, stun, freeze, and arctic", got)
 	}
 }

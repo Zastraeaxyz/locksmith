@@ -183,8 +183,8 @@ func TestProgressTallyNetsYellows(t *testing.T) {
 	if tally.drawnRemoved != 7 {
 		t.Errorf("drawn removed = %d, want 7", tally.drawnRemoved)
 	}
-	if !strings.Contains(tally.detailText(), "net +1") {
-		t.Errorf("detail text missing yellow detail:\n%s", tally.detailText())
+	if !strings.Contains(tally.detailText(nil), "net +1") {
+		t.Errorf("detail text missing yellow detail:\n%s", tally.detailText(nil))
 	}
 }
 
@@ -204,7 +204,7 @@ func TestProgressTallyDoubleDetails(t *testing.T) {
 	if !tally.doubleExact || tally.doubleAdded != 65 || tally.doubleBefore != 163 || tally.doubleOther != 97 {
 		t.Fatalf("double tally = %+v", tally)
 	}
-	text := tally.detailText()
+	text := tally.detailText(nil)
 	for _, want := range []string{"163 -> 227", "+65 red/yellow", "97 other"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("detail text missing %q:\n%s", want, text)
@@ -477,7 +477,7 @@ func TestProgressRealDoubleSession(t *testing.T) {
 	if strings.Contains(text, "All greens required") || strings.Contains(text, "Other cards include") {
 		t.Errorf("state still contains noisy copy: %q", text)
 	}
-	forecast := progressForecastText(lock, state, events, now)
+	forecast := progressForecastText(lock, state, events, observations, infos, now)
 	if !strings.Contains(forecast, "Greens left: ~") || !strings.Contains(forecast, "Max possible time:") {
 		t.Errorf("forecast = %q", forecast)
 	}
@@ -489,7 +489,7 @@ func TestProgressExplicitEditsAreSigned(t *testing.T) {
 		{EventType: 16, Card: "g", Amount: 1, Actor: 1},
 	}
 	tally := tallyProgressDay(events, []progressEventInfo{{}, {}})
-	text := tally.detailText()
+	text := tally.detailText(nil)
 	if !strings.Contains(text, "Added: "+cardEmojiMarkup(cs.CardRed)+" +3") {
 		t.Errorf("added line is not signed:\n%s", text)
 	}
@@ -498,22 +498,70 @@ func TestProgressExplicitEditsAreSigned(t *testing.T) {
 	}
 }
 
-func TestProgressTimeRemaining(t *testing.T) {
+func TestProgressMaxTimeUsesConsumingCards(t *testing.T) {
 	lock := &cs.LoadedLock{Type: "card", Regularity: 60}
-	state := progressDeckState{total: 10, totalExact: true}
-	remaining, ok := progressTimeRemaining(lock, state)
-	if !ok || remaining != 10*time.Hour {
-		t.Fatalf("time remaining = %s/%t, want 10h", remaining, ok)
+	state := progressDeckState{
+		total:        6,
+		totalExact:   true,
+		cards:        cs.Deck{cs.CardRed: 3, cs.CardGreen: 2, cs.CardStun: 1},
+		greensNeeded: 1,
+		greensExact:  true,
+		greens:       2,
+	}
+	remaining, ok := progressMaxTime(lock, state, nil, nil, time.Now())
+	if !ok || remaining != 4*time.Hour {
+		t.Fatalf("max time = %s/%t, want 4h", remaining, ok)
 	}
 
 	lock.ReadyToUnlock = true
-	if _, ok := progressTimeRemaining(lock, state); ok {
-		t.Fatal("a ready lock should have no time remaining")
+	if _, ok := progressMaxTime(lock, state, nil, nil, time.Now()); ok {
+		t.Fatal("a ready lock should have no max time")
 	}
 	lock.ReadyToUnlock = false
 	lock.Regularity = 0
-	if _, ok := progressTimeRemaining(lock, state); ok {
-		t.Fatal("a lock without an interval should have no time remaining")
+	if _, ok := progressMaxTime(lock, state, nil, nil, time.Now()); ok {
+		t.Fatal("a lock without an interval should have no max time")
+	}
+}
+
+func TestProgressMaxTimeAddsKnownStunLoss(t *testing.T) {
+	lock := &cs.LoadedLock{Type: "card", Regularity: 60}
+	state := progressDeckState{
+		total:        3,
+		totalExact:   true,
+		cards:        cs.Deck{cs.CardRed: 2, cs.CardGreen: 1},
+		greensNeeded: 1,
+		greensExact:  true,
+		greens:       1,
+	}
+	events := []cs.LogEntry{{Timestamp: cs.Time{Time: time.Now()}, EventType: 6, Card: "t"}}
+	infos := []progressEventInfo{{hasStun: true, stunExact: true, drawsLost: 6}}
+	remaining, ok := progressMaxTime(lock, state, events, infos, time.Now())
+	if !ok || remaining != 8*time.Hour {
+		t.Fatalf("max time = %s/%t, want 8h after a 6 draw stun loss", remaining, ok)
+	}
+}
+
+func TestProgressStunInfos(t *testing.T) {
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	events := []cs.LogEntry{
+		{Timestamp: cs.Time{Time: now.Add(-3 * time.Hour)}, EventType: 39},
+		{Timestamp: cs.Time{Time: now.Add(-time.Hour)}, EventType: 6, Card: "t", Actor: 2},
+	}
+	observations := []store.LockObservation{
+		{LockID: "lock", ObservedAt: now.Add(-time.Hour - 2*time.Second), Picks: 6},
+		{LockID: "lock", ObservedAt: now.Add(-time.Hour + 2*time.Second), Picks: 0},
+	}
+	infos := make([]progressEventInfo, len(events))
+	progressStunInfos(events, observations, infos)
+	if !infos[1].hasStun || !infos[1].stunExact || infos[1].drawsLost != 6 {
+		t.Fatalf("stun info = %+v, want 6 lost draws", infos[1])
+	}
+
+	infos = make([]progressEventInfo, len(events))
+	progressStunInfos(events, nil, infos)
+	if !infos[1].hasStun || infos[1].stunExact {
+		t.Fatalf("stun without observations = %+v, want unknown", infos[1])
 	}
 }
 
@@ -525,8 +573,8 @@ func TestProgressForecastText(t *testing.T) {
 	text := progressForecastText(lock, hidden, []cs.LogEntry{
 		{Timestamp: cs.Time{Time: now.Add(-time.Hour)}, EventType: 6, Card: "g"},
 		{Timestamp: cs.Time{Time: now.Add(-30 * time.Minute)}, EventType: 6, Card: "f"},
-	}, now)
-	for _, want := range []string{"Greens left: ~3", "Max possible time: 10hrs"} {
+	}, nil, nil, now)
+	for _, want := range []string{"Greens left: ~3", "Max possible time: 5hrs"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("hidden forecast missing %q:\n%s", want, text)
 		}
@@ -545,11 +593,48 @@ func TestProgressForecastText(t *testing.T) {
 		greens:         2,
 		greensExact:    true,
 		greensNeeded:   2,
+		cards:          cs.Deck{cs.CardRed: 3, cs.CardGreen: 2, cs.CardFreeze: 1, cs.CardReset: 1, cs.CardYellow: 2, cs.CardGoAgain: 1},
 	}
-	text = progressForecastText(lock, visible, nil, now)
-	for _, want := range []string{"Greens left: 2", "Max possible time: 10hrs"} {
+	text = progressForecastText(lock, visible, nil, nil, nil, now)
+	for _, want := range []string{"Greens left: 2", "Max possible time: 4hrs"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("visible forecast missing %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestProgressStunDrawsUsed(t *testing.T) {
+	events := []cs.LogEntry{
+		{EventType: 6, Card: "g", Actor: 2},
+		{EventType: 6, Card: "r", Actor: 2},
+		{EventType: 6, Card: "t", Actor: 2},
+		{EventType: 6, Card: "2", Actor: 2},
+		{EventType: 6, Card: "d", Actor: 2},
+		{EventType: 6, Card: "o", Actor: 2},
+		{EventType: 6, Card: "f", Actor: 2},
+	}
+	infos := make([]progressEventInfo, len(events))
+	infos[2] = progressEventInfo{hasStun: true, stunExact: true, drawsLost: 3}
+	tally := tallyProgressDay(events, infos)
+	if tally.drawsUsed != 3 {
+		t.Fatalf("draws used = %d, want red, stun, and freeze", tally.drawsUsed)
+	}
+	text := tally.detailText(&cs.LoadedLock{Regularity: 60})
+	if !strings.Contains(text, "⚡ Stun: -3 draws (+3hrs).") {
+		t.Fatalf("detail text = %q", text)
+	}
+}
+
+func TestCardConsumesDraw(t *testing.T) {
+	consumers := []cs.Card{cs.CardRed, cs.CardSticky, cs.CardFreeze, cs.CardArctic, cs.CardStun}
+	for _, card := range consumers {
+		if !cardConsumesDraw(card) {
+			t.Errorf("%s should consume a draw", card)
+		}
+	}
+	for _, card := range []cs.Card{cs.CardGreen, cs.CardYellow, cs.CardYellowP1, cs.CardDoubleUp, cs.CardReset, cs.CardDice, cs.CardPink, cs.CardGoAgain} {
+		if cardConsumesDraw(card) {
+			t.Errorf("%s should not consume a draw", card)
 		}
 	}
 }
@@ -568,7 +653,7 @@ func TestProgressCannotFinishWhenGreensExceedDeck(t *testing.T) {
 	if progressCanFinish(lock, state) {
 		t.Fatal("an impossible green requirement should not be reported as reachable")
 	}
-	text := progressForecastText(lock, state, nil, time.Now())
+	text := progressForecastText(lock, state, nil, nil, nil, time.Now())
 	if strings.Contains(text, "Max possible time") || strings.Contains(text, "not reachable") {
 		t.Fatalf("impossible forecast should omit the time line: %q", text)
 	}

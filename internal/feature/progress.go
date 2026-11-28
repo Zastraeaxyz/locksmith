@@ -83,6 +83,10 @@ type progressEventInfo struct {
 	exact     bool
 	unknown   bool
 
+	hasStun   bool
+	drawsLost int
+	stunExact bool
+
 	clamped       bool
 	clampedRemove bool
 }
@@ -264,7 +268,7 @@ func buildProgressReport(target *progressTarget, entries []cs.LogEntry, observat
 	}
 	if target.running != nil {
 		nowState, ok := ends[progressDayKey(now)]
-		sections = append(sections, progressNowText(target.running, nowState, ok, chronological, now))
+		sections = append(sections, progressNowText(target.running, nowState, ok, chronological, observations, infos, now))
 		sections = append(sections, progressTotalsText(target.running, chronological))
 	}
 	if len(dayList) > 0 {
@@ -324,7 +328,7 @@ func progressHeader(target *progressTarget, now time.Time) string {
 }
 
 // progressNowText summarizes the live deck.
-func progressNowText(lock *cs.LoadedLock, state progressDeckState, ok bool, events []cs.LogEntry, now time.Time) string {
+func progressNowText(lock *cs.LoadedLock, state progressDeckState, ok bool, events []cs.LogEntry, observations []store.LockObservation, infos []progressEventInfo, now time.Time) string {
 	if lock == nil {
 		return ""
 	}
@@ -335,7 +339,7 @@ func progressNowText(lock *cs.LoadedLock, state progressDeckState, ok bool, even
 		return b.String()
 	}
 	b.WriteString(progressStateText(lock, state))
-	if forecast := progressForecastText(lock, state, events, now); forecast != "" {
+	if forecast := progressForecastText(lock, state, events, observations, infos, now); forecast != "" {
 		b.WriteString("\n")
 		b.WriteString(forecast)
 	}
@@ -343,7 +347,7 @@ func progressNowText(lock *cs.LoadedLock, state progressDeckState, ok bool, even
 }
 
 // progressForecastText estimates the greens left and the maximum draw time.
-func progressForecastText(lock *cs.LoadedLock, state progressDeckState, events []cs.LogEntry, now time.Time) string {
+func progressForecastText(lock *cs.LoadedLock, state progressDeckState, events []cs.LogEntry, observations []store.LockObservation, infos []progressEventInfo, now time.Time) string {
 	if lock == nil || lock.IsReady() {
 		return ""
 	}
@@ -360,7 +364,7 @@ func progressForecastText(lock *cs.LoadedLock, state progressDeckState, events [
 	default:
 		lines = append(lines, fmt.Sprintf("Greens left: ~%d (range %d to %d)", point, low, high))
 	}
-	if remaining, ok := progressTimeRemaining(lock, state); ok {
+	if remaining, ok := progressMaxTime(lock, state, events, infos, now); ok {
 		lines = append(lines, fmt.Sprintf("Max possible time: %s", elapsedLabel(remaining)))
 	}
 	return strings.Join(lines, "\n")
@@ -414,7 +418,7 @@ func progressTotalsText(lock *cs.LoadedLock, events []cs.LogEntry) string {
 		draws++
 	}
 
-	parts := []string{fmt.Sprintf("%d draw%s", draws, plural(draws))}
+	parts := []string{fmt.Sprintf("%d card%s", draws, plural(draws))}
 	if sticky > 0 {
 		parts = append(parts, fmt.Sprintf("%s %d sticky", cardEmojiMarkup(cs.CardSticky), sticky))
 	}
@@ -553,9 +557,9 @@ func progressDayText(day progressDay, lock *cs.LoadedLock) string {
 	b.WriteString("**")
 	tally := tallyProgressDay(day.events, day.infos)
 	if tally.draws > 0 {
-		fmt.Fprintf(&b, " · %d draw%s", tally.draws, plural(tally.draws))
+		fmt.Fprintf(&b, " · %d card%s", tally.draws, plural(tally.draws))
 	} else {
-		b.WriteString(" · no draws")
+		b.WriteString(" · no cards drawn")
 	}
 	if tally.reset {
 		b.WriteString(" · reset")
@@ -576,6 +580,7 @@ func progressDayText(day progressDay, lock *cs.LoadedLock) string {
 		} else {
 			parts = append(parts, "Deck ?")
 		}
+		parts = append(parts, fmt.Sprintf("Draws %d", tally.drawsUsed))
 		b.WriteString("\n")
 		b.WriteString(strings.Join(parts, " · "))
 	}
@@ -589,7 +594,7 @@ func progressDayText(day progressDay, lock *cs.LoadedLock) string {
 		b.WriteString("\nLeft: ")
 		b.WriteString(progressStateText(lock, day.state))
 	}
-	if text := tally.detailText(); text != "" {
+	if text := tally.detailText(lock); text != "" {
 		b.WriteString("\n")
 		b.WriteString(text)
 	}
@@ -625,6 +630,7 @@ type progressDayTally struct {
 	redsDrawn    int
 	greensDrawn  int
 	greensBack   int
+	drawsUsed    int
 	drawnRemoved int
 
 	yellowCount     int
@@ -634,6 +640,10 @@ type progressDayTally struct {
 
 	sticky int
 	arctic int
+
+	stunCount   int
+	stunLost    int
+	stunUnknown int
 
 	doubleCount   int
 	doubleAdded   int
@@ -689,6 +699,9 @@ func tallyProgressDay(events []cs.LogEntry, infos []progressEventInfo) progressD
 			if entry.Actor == 1 {
 				tally.keyholderDraws++
 			}
+			if cardConsumesDraw(card) {
+				tally.drawsUsed++
+			}
 			switch card {
 			case cs.CardSticky:
 				tally.sticky++
@@ -721,6 +734,13 @@ func tallyProgressDay(events []cs.LogEntry, infos []progressEventInfo) progressD
 				tally.greensDrawn++
 			case cs.CardRed:
 				tally.redsDrawn++
+			case cs.CardStun:
+				tally.stunCount++
+				if info.stunExact {
+					tally.stunLost += info.drawsLost
+				} else {
+					tally.stunUnknown++
+				}
 			}
 			tally.drawnRemoved++
 			if isYellowCard(card) {
@@ -778,7 +798,7 @@ func tallyProgressDay(events []cs.LogEntry, infos []progressEventInfo) progressD
 }
 
 // detailText renders per-card counts and the double up math.
-func (t progressDayTally) detailText() string {
+func (t progressDayTally) detailText(lock *cs.LoadedLock) string {
 	var lines []string
 	if t.sticky > 0 || t.arctic > 0 {
 		var parts []string
@@ -814,6 +834,20 @@ func (t progressDayTally) detailText() string {
 	}
 	if len(t.explicitRemoves) > 0 {
 		lines = append(lines, "Removed: "+progressCardCounts(t.explicitRemoves, "-")+".")
+	}
+	if t.stunCount > 0 {
+		penalty := ""
+		if lock != nil && lock.Regularity > 0 && t.stunLost > 0 {
+			penalty = fmt.Sprintf(" (+%s)", elapsedLabel(time.Duration(t.stunLost*lock.Regularity)*time.Minute))
+		}
+		switch {
+		case t.stunLost > 0 && t.stunUnknown == 0:
+			lines = append(lines, fmt.Sprintf("⚡ Stun: -%d draws%s.", t.stunLost, penalty))
+		case t.stunLost > 0:
+			lines = append(lines, fmt.Sprintf("⚡ Stun: -%d draws%s; another loss not recorded.", t.stunLost, penalty))
+		default:
+			lines = append(lines, "⚡ Stun: lost draws not recorded.")
+		}
 	}
 	lines = append(lines, t.notes...)
 	return strings.Join(lines, "\n")

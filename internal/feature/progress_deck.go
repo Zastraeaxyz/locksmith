@@ -31,6 +31,7 @@ func progressStates(lock *cs.LoadedLock, events []cs.LogEntry, infos []progressE
 			if _, ok := starts[key]; !ok {
 				starts[key] = ends[key]
 			}
+			progressStunInfos(events, observations, infos)
 			return ends, starts
 		}
 		// The exact walk failed. Fall through to the observation model, but
@@ -56,6 +57,7 @@ func progressStates(lock *cs.LoadedLock, events []cs.LogEntry, infos []progressE
 			starts[key] = ends[key]
 		}
 	}
+	progressStunInfos(events, observations, infos)
 	return ends, starts
 }
 
@@ -338,11 +340,16 @@ func (m *progressDeckModel) setInfo(idx int, info progressEventInfo) {
 }
 
 func (m *progressDeckModel) doubleObservations(at time.Time) (*store.LockObservation, *store.LockObservation) {
+	return progressObservationPair(m.observations, at)
+}
+
+// progressObservationPair returns the nearest observation before and after a
+// moment. Log timestamps have second precision, so the before side needs a one
+// second margin.
+func progressObservationPair(observations []store.LockObservation, at time.Time) (*store.LockObservation, *store.LockObservation) {
 	var before, after *store.LockObservation
-	for idx := range m.observations {
-		obs := &m.observations[idx]
-		// Log timestamps have second precision. A snapshot inside the same
-		// second is ambiguous, so the before side needs a one second margin.
+	for idx := range observations {
+		obs := &observations[idx]
 		if !obs.ObservedAt.Add(time.Second).Before(at) {
 			if obs.ObservedAt.After(at) && after == nil {
 				after = obs
@@ -355,6 +362,125 @@ func (m *progressDeckModel) doubleObservations(at time.Time) (*store.LockObserva
 		}
 	}
 	return before, after
+}
+
+// progressStunInfos records how many available draws a stun wiped. Only a
+// clean observation pair around the stun is exact.
+func progressStunInfos(events []cs.LogEntry, observations []store.LockObservation, infos []progressEventInfo) {
+	for idx, entry := range events {
+		if entry.EventType != 6 {
+			continue
+		}
+		card, ok := progressDrawCard(entry)
+		if !ok || card != cs.CardStun {
+			continue
+		}
+		info := infos[idx]
+		info.hasStun = true
+		before, after := progressObservationPair(observations, entry.Timestamp.Time)
+		if before != nil && after != nil {
+			beforeIdx := progressEventCountAtOrBefore(events, before.ObservedAt)
+			afterIdx := progressEventCountAtOrBefore(events, after.ObservedAt)
+			if beforeIdx == idx && afterIdx == idx+1 {
+				lost := before.Picks - after.Picks
+				if lost < 0 {
+					lost = 0
+				}
+				info.drawsLost = lost
+				info.stunExact = true
+			}
+		}
+		infos[idx] = info
+	}
+}
+
+// progressKnownStunLoss sums exact stun losses since the last reset or load.
+func progressKnownStunLoss(events []cs.LogEntry, infos []progressEventInfo, now time.Time) int {
+	start := 0
+	for idx, entry := range events {
+		if entry.Timestamp.Time.After(now) {
+			break
+		}
+		if isDeckReset(entry.EventType) {
+			start = idx + 1
+		}
+	}
+	lost := 0
+	for idx := start; idx < len(events) && idx < len(infos); idx++ {
+		if events[idx].Timestamp.Time.After(now) {
+			break
+		}
+		if infos[idx].hasStun && infos[idx].stunExact {
+			lost += infos[idx].drawsLost
+		}
+	}
+	return lost
+}
+
+// progressConsumingLeft counts the remaining cards that consume a draw.
+func progressConsumingLeft(lock *cs.LoadedLock, state progressDeckState, events []cs.LogEntry, now time.Time) (int, bool) {
+	if lock == nil || !state.totalExact {
+		return 0, false
+	}
+	if state.cards != nil {
+		left := 0
+		for card, count := range state.cards {
+			if cardConsumesDraw(card) {
+				left += count
+			}
+		}
+		return left, true
+	}
+
+	start := 0
+	for idx, entry := range events {
+		if entry.Timestamp.Time.After(now) {
+			break
+		}
+		if isDeckReset(entry.EventType) {
+			start = idx + 1
+		}
+	}
+	cardsDrawn, consumers := 0, 0
+	for _, entry := range events[start:] {
+		if entry.Timestamp.Time.After(now) {
+			break
+		}
+		if entry.EventType != 6 {
+			continue
+		}
+		card, ok := progressDrawCard(entry)
+		if !ok {
+			continue
+		}
+		cardsDrawn++
+		if cardConsumesDraw(card) {
+			consumers++
+		}
+	}
+	if cardsDrawn == 0 {
+		return 0, false
+	}
+	share := (float64(consumers) + 1) / float64(cardsDrawn+2)
+	left := int(math.Round(share * float64(state.total)))
+	return clampInt(left, 0, state.total), true
+}
+
+// progressMaxTime is the worst-case remaining draw time: consuming cards plus
+// known stun losses, multiplied by the draw interval.
+func progressMaxTime(lock *cs.LoadedLock, state progressDeckState, events []cs.LogEntry, infos []progressEventInfo, now time.Time) (time.Duration, bool) {
+	if lock == nil || lock.Regularity <= 0 || lock.IsReady() || !state.totalExact || !progressCanFinish(lock, state) {
+		return 0, false
+	}
+	consuming, ok := progressConsumingLeft(lock, state, events, now)
+	if !ok {
+		return 0, false
+	}
+	draws := consuming + progressKnownStunLoss(events, infos, now)
+	if draws <= 0 {
+		return 0, false
+	}
+	return time.Duration(draws*lock.Regularity) * time.Minute, true
 }
 
 func progressObservationTotal(obs store.LockObservation) int {
@@ -916,18 +1042,6 @@ func progressGreensLeft(lock *cs.LoadedLock, state progressDeckState, events []c
 		high = clampInt(max(needed, high), 0, other)
 	}
 	return point, low, high, false, true
-}
-
-// progressTimeRemaining is the worst-case draw time: every remaining card is
-// drawn at the lock's interval. It is omitted when the deck cannot finish.
-func progressTimeRemaining(lock *cs.LoadedLock, state progressDeckState) (time.Duration, bool) {
-	if lock == nil || lock.Regularity <= 0 || lock.IsReady() || !state.totalExact || !progressCanFinish(lock, state) {
-		return 0, false
-	}
-	if state.total <= 0 {
-		return 0, false
-	}
-	return time.Duration(state.total*lock.Regularity) * time.Minute, true
 }
 
 // exactProgressState derives a state from an exact deck composition.

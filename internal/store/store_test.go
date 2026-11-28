@@ -688,6 +688,7 @@ func TestLockObservationRoundTrip(t *testing.T) {
 		DeckTotal:  42,
 		DeckJSON:   `{"RED":2}`,
 		Draws:      "gr",
+		Picks:      2,
 		Hidden:     false,
 	}
 	if err := st.RecordLockObservation(ctx, first); err != nil {
@@ -716,7 +717,7 @@ func TestLockObservationRoundTrip(t *testing.T) {
 	if got[0].CardCount != 42 || got[1].CardCount != 41 {
 		t.Fatalf("observations = %+v", got)
 	}
-	if got[1].DeckJSON != `{"RED":2}` || got[1].Draws != "grr" {
+	if got[1].DeckJSON != `{"RED":2}` || got[1].Draws != "grr" || got[1].Picks != 2 {
 		t.Fatalf("second observation = %+v", got[1])
 	}
 

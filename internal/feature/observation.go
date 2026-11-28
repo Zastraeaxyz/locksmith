@@ -38,6 +38,7 @@ func (f *Feature) observeLock(ctx context.Context, lock *cs.LoadedLock) {
 		DeckTotal:  total,
 		DeckJSON:   deckJSON,
 		Draws:      string(lock.Draws),
+		Picks:      lock.DrawsAvailable(),
 		Hidden:     lock.Hidden,
 	}
 	if err := f.store.RecordLockObservation(ctx, obs); err != nil {

@@ -13,7 +13,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 7
+const schemaVersion = 8
 
 // Store is the SQLite-backed persistence layer.
 type Store struct {
@@ -118,6 +118,7 @@ type LockObservation struct {
 	DeckTotal  int
 	DeckJSON   string
 	Draws      string
+	Picks      int
 	Hidden     bool
 }
 
@@ -323,6 +324,13 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		if _, err := tx.ExecContext(ctx, `
 			CREATE INDEX IF NOT EXISTS idx_lock_observations_lock_time
 			ON lock_observations(lock_id, observed_at)`); err != nil {
+			return err
+		}
+	}
+
+	if version < 8 {
+		if _, err := tx.ExecContext(ctx,
+			`ALTER TABLE lock_observations ADD COLUMN picks INTEGER NOT NULL DEFAULT 0`); err != nil {
 			return err
 		}
 	}
@@ -757,15 +765,16 @@ func (s *Store) RecordLockObservation(ctx context.Context, obs LockObservation) 
 		latest.DeckTotal == obs.DeckTotal &&
 		latest.DeckJSON == obs.DeckJSON &&
 		latest.Draws == obs.Draws &&
+		latest.Picks == obs.Picks &&
 		latest.Hidden == obs.Hidden {
 		return nil
 	}
 	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO lock_observations (
-			lock_id, observed_at, cardcount, deck_total, deck_json, draws, hidden
-		) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			lock_id, observed_at, cardcount, deck_total, deck_json, draws, picks, hidden
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		obs.LockID, unixMillis(obs.ObservedAt), obs.CardCount, obs.DeckTotal,
-		obs.DeckJSON, obs.Draws, boolInt(obs.Hidden),
+		obs.DeckJSON, obs.Draws, obs.Picks, boolInt(obs.Hidden),
 	)
 	return err
 }
@@ -773,7 +782,7 @@ func (s *Store) RecordLockObservation(ctx context.Context, obs LockObservation) 
 // LockObservations returns a lock's observations since a moment, oldest first.
 func (s *Store) LockObservations(ctx context.Context, lockID string, since time.Time) ([]LockObservation, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT lock_id, observed_at, cardcount, deck_total, deck_json, draws, hidden
+		SELECT lock_id, observed_at, cardcount, deck_total, deck_json, draws, picks, hidden
 		FROM lock_observations
 		WHERE lock_id = ? AND observed_at >= ?
 		ORDER BY observed_at`,
@@ -791,7 +800,7 @@ func (s *Store) LockObservations(ctx context.Context, lockID string, since time.
 			hidden   int
 		)
 		if err := rows.Scan(&obs.LockID, &observed, &obs.CardCount, &obs.DeckTotal,
-			&obs.DeckJSON, &obs.Draws, &hidden); err != nil {
+			&obs.DeckJSON, &obs.Draws, &obs.Picks, &hidden); err != nil {
 			return nil, err
 		}
 		obs.ObservedAt = time.UnixMilli(observed).UTC()
@@ -804,7 +813,7 @@ func (s *Store) LockObservations(ctx context.Context, lockID string, since time.
 // LatestLockObservation returns a lock's newest observation, or (nil, nil).
 func (s *Store) LatestLockObservation(ctx context.Context, lockID string) (*LockObservation, error) {
 	row := s.db.QueryRowContext(ctx, `
-		SELECT lock_id, observed_at, cardcount, deck_total, deck_json, draws, hidden
+		SELECT lock_id, observed_at, cardcount, deck_total, deck_json, draws, picks, hidden
 		FROM lock_observations
 		WHERE lock_id = ?
 		ORDER BY observed_at DESC
@@ -816,7 +825,7 @@ func (s *Store) LatestLockObservation(ctx context.Context, lockID string) (*Lock
 		hidden   int
 	)
 	err := row.Scan(&obs.LockID, &observed, &obs.CardCount, &obs.DeckTotal,
-		&obs.DeckJSON, &obs.Draws, &hidden)
+		&obs.DeckJSON, &obs.Draws, &obs.Picks, &hidden)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

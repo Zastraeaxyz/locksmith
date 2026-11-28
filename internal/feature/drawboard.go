@@ -336,7 +336,7 @@ func (s *drawSession) embed(lock *cs.LoadedLock, note string) *discordgo.Message
 	var b strings.Builder
 	b.WriteString(renderDrawLog(entries))
 	b.WriteString("\n\n")
-	b.WriteString(drawStatsLine(lock, len(entries)))
+	b.WriteString(drawStatsLine(lock, drawsConsumed(entries)))
 	if next := nextDrawLine(lock, time.Now()); next != "" {
 		b.WriteString("\n")
 		b.WriteString(next)
@@ -447,6 +447,16 @@ func renderDrawLog(entries []drawEntry) string {
 		}
 	}
 	return b.String()
+}
+
+func drawsConsumed(entries []drawEntry) int {
+	used := 0
+	for _, entry := range entries {
+		if cardConsumesDraw(entry.card) {
+			used++
+		}
+	}
+	return used
 }
 
 func drawStatsLine(lock *cs.LoadedLock, used int) string {
