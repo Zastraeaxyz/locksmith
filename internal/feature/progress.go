@@ -274,9 +274,6 @@ func buildProgressReport(target *progressTarget, entries []cs.LogEntry, observat
 		sections = append(sections, fmt.Sprintf(
 			"The log was truncated at the newest %d entries, so older days are missing.", progressLogLimit))
 	}
-	if target.running != nil && target.running.Hidden {
-		sections = append(sections, "Hidden deck counts come from stored observations. Hidden card faces are never read.")
-	}
 	return strings.Join(nonEmptyStrings(sections), "\n\n")
 }
 
@@ -345,7 +342,7 @@ func progressNowText(lock *cs.LoadedLock, state progressDeckState, ok bool, even
 	return b.String()
 }
 
-// progressForecastText estimates the greens left and the remaining draw time.
+// progressForecastText estimates the greens left and the maximum draw time.
 func progressForecastText(lock *cs.LoadedLock, state progressDeckState, events []cs.LogEntry, now time.Time) string {
 	if lock == nil || lock.IsReady() {
 		return ""
@@ -363,14 +360,8 @@ func progressForecastText(lock *cs.LoadedLock, state progressDeckState, events [
 	default:
 		lines = append(lines, fmt.Sprintf("Greens left: ~%d (range %d to %d)", point, low, high))
 	}
-	if !progressCanFinish(lock, state) {
-		lines = append(lines, "Draw time: not reachable with the current deck.")
-	} else if min, avg, max, ok := progressDurationPrediction(lock, state, events, now); ok {
-		lines = append(lines, fmt.Sprintf("Draw time: %s min · %s avg · %s max",
-			elapsedLabel(min), elapsedLabel(avg), elapsedLabel(max)))
-	}
-	if caveat := progressCaveatText(state); caveat != "" {
-		lines = append(lines, caveat)
+	if remaining, ok := progressTimeRemaining(lock, state); ok {
+		lines = append(lines, fmt.Sprintf("Time remaining: up to %s", elapsedLabel(remaining)))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -395,26 +386,6 @@ func progressCanFinish(lock *cs.LoadedLock, state progressDeckState) bool {
 	}
 	other := state.total - state.redYellow
 	return needed <= other
-}
-
-// progressCaveatText names the cards that can invalidate the estimate.
-func progressCaveatText(state progressDeckState) string {
-	double, reset := false, false
-	if state.cards != nil {
-		double = state.cards[cs.CardDoubleUp] > 0
-		reset = state.cards[cs.CardReset] > 0
-	} else {
-		double = true
-		reset = true
-	}
-	var parts []string
-	if double {
-		parts = append(parts, "A double up can extend this.")
-	}
-	if reset {
-		parts = append(parts, "A reset rebuilds the deck, so this estimate no longer applies after one.")
-	}
-	return strings.Join(parts, " ")
 }
 
 // progressTotalsText shows counters that span the whole lock.

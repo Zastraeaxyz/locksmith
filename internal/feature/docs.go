@@ -65,6 +65,16 @@ var docsPages = []docsPage{
 		),
 	},
 	{
+		Key:   "commands",
+		Title: "Commands",
+		Blurb: "Every command, its options, and its caveats.",
+		Description: docText(
+			"**Every command**",
+			"Options in `[brackets]` are optional. Each command lists its reply privacy and its own caveats.",
+		),
+		Fields: commandDocsFields,
+	},
+	{
 		Key:   "locks",
 		Title: "Locks and templates",
 		Blurb: "Share, preview, load, and open a lock.",
@@ -111,12 +121,8 @@ var docsPages = []docsPage{
 			"**Viewing the deck**",
 			"Run `/lock deck` to see the deck composition. Drawn cards show their revealed faces, and cards still in a hidden deck show card backs. `ref:` picks another active card lock, and `public:true` posts the grid in the channel.",
 			"",
-			"**Progress and estimates**",
-			"`/lock progress` gives one line per UTC day: signed green and red deck changes, plus the total deck change. Cards removed from the deck are negative and cards added are positive. The green tally is drawn over the goal, or drawn over `?` when an all-greens deck hides its total. It also lists yellow details and the double up math.",
-			"A visible deck is walked back from the live composition, so every day is exact. A hidden deck uses stored deck counts. Locksmith records the current count when it sees a lock, which supplies the before and after numbers around a double up. Without those numbers, the affected pool is marked unknown rather than given a range. Hidden card faces are never read.",
-			"",
-			"**Duration estimate**",
-			"The top section estimates the greens left and the remaining draw time. It shows a minimum, average, and maximum based on cards left, greens left, and the draw interval. It assumes one draw per interval and random card order. Freezes, stuns, extra draws, doublers, and resets are not included; the reply names a double up or reset when one could still change the answer. `days:N` limits the report, and `ref:` picks an active card lock.",
+			"**Progress**",
+			"Run `/lock progress` for a day-by-day report of signed deck changes, greens left, and time remaining. See the Commands page for every option and caveat.",
 			"",
 			"**When it is ready**",
 			"• **Open** shows the code privately in a server.",
@@ -267,6 +273,71 @@ func cardDocsFields() []*discordgo.MessageEmbedField {
 			Name: "Wildcard",
 			Value: docText(
 				docCard(cs.CardPink, "The joker. The keyholder writes a PINK script, so it can do almost anything. The effect runs in ChastiSafe, not in Locksmith."),
+			),
+		},
+	}
+}
+
+// commandDocsFields groups every command page into readable fields.
+func commandDocsFields() []*discordgo.MessageEmbedField {
+	return []*discordgo.MessageEmbedField{
+		{
+			Name: "Account",
+			Value: docText(
+				"**/login** opens a private modal for your ChastiSafe developer code. The code is stored encrypted and is never shown to another member.",
+				"**/logout** removes the saved code, ends the watch, and clears notification DMs.",
+			),
+		},
+		{
+			Name: "Locks",
+			Value: docText(
+				"**/lock status [public]** lists active locks with cards left, greens needed, draws available, timers, and the next check-in.",
+				"**/lock load link:<url>** shows a private preview, then loads it. It asks privately for a keyholder passcode and replies with a generated device code.",
+				"**/lock open [ref]** opens a ready lock and shows the device code. The reply is private in servers and normal in DMs.",
+				"**/lock share ref:<template>** lets a keyholder publish a template with load, simulation, and ChastiSafe buttons.",
+				"**/lock rate** rates your most recently completed lock.",
+			),
+		},
+		{
+			Name: "Check-ins and alerts",
+			Value: docText(
+				"**/lock checkin [ref] [public]** records a due check-in. `ref` suggests locks that need one. Early presses explain when it is due.",
+				"**/lock notify [enabled]** turns draw and check-in DMs on or off. One lock is watched at a time, and a missing watch is restored at startup.",
+				"Notifications are temporary: a newer message replaces the old one, and messages older than a day are deleted.",
+			),
+		},
+		{
+			Name: "Cards",
+			Value: docText(
+				"**/lock draw [auto]** opens the public draw board. **Draw** picks, **Stop** closes. Ready boards offer **Open**, **Put green back**, **Reset**, and **Let keyholder decide**. `auto:true` takes every available draw.",
+				"**/lock deck [ref] [public]** shows the known deck as icons. Hidden cards show backs.",
+				"**/lock log [full] [ref] [public]** shows draws from the last five minutes or the whole log. Codes are redacted in public logs.",
+				"**/lock progress [ref] [days] [public]** shows signed daily deck changes, greens left, and time remaining. `days` limits the report.",
+			),
+		},
+		{
+			Name: "Progress details",
+			Value: docText(
+				"Signed changes: cards removed from the deck are negative, cards added are positive.",
+				"The green tally is drawn over the goal, or `32/?` when an all-greens deck hides its total.",
+				"A visible deck is exact. A hidden deck uses stored counts; faces are never read. A double up is exact only when counts exist before and after it. Missing counts show unknown, not a guessed range.",
+				"Greens left is estimated from the observed draw mix for hidden decks.",
+				"Time remaining is the maximum: every card left times the draw interval. It is draw time only and excludes freezes, stuns, extra draws, doublers, and resets. It is omitted when the requirement cannot be met.",
+			),
+		},
+		{
+			Name: "History and member documents",
+			Value: docText(
+				"**/history [include_test] [include_old] [public]** lists completed locks, newest first. Private replies include codes; public replies never do. TEST locks and locks older than a year are hidden by default.",
+				"**/profile view [user]**, **/rules view [user]**, and **/kinks view [user]** share a member document.",
+				"**/profile edit**, **/rules edit**, and **/kinks edit** open a private modal. Mentions are suppressed.",
+			),
+		},
+		{
+			Name: "Bot",
+			Value: docText(
+				"**/docs [page]** opens these pages privately. **/help** posts the command guide and install links.",
+				"**/changelog** shows recent changes. **/about** introduces Locksmith and links ChastiSafe and the repository.",
 			),
 		},
 	}
