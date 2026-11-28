@@ -67,8 +67,4 @@ func TestSnapshot(t *testing.T) {
 		}
 	})
 
-	t.Run("help", func(t *testing.T) {
-		env := newSnapshotEnv(t)
-		env.snapshot(t, "help", "help", env.feature.handleHelpCommand)
-	})
 }

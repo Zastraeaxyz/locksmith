@@ -315,7 +315,7 @@ func commandDocsText() string {
 		"**/profile edit**, **/rules edit**, and **/kinks edit** open a private modal. Mentions are suppressed.",
 		"",
 		"## Bot",
-		"**/docs [page]** opens these pages privately. **/help** posts the command guide and install links.",
+		"**/docs [page]** opens these pages privately.",
 		"**/changelog** shows recent changes. **/about** introduces Locksmith and links ChastiSafe and the repository.",
 	)
 }

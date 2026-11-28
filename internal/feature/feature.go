@@ -98,7 +98,6 @@ func (f *Feature) Register(b *bot.Bot) {
 	b.AddCommand(historyCommand(), f.handleHistoryCommand)
 	b.AddCommand(changelogCommand(), f.handleChangelogCommand)
 	b.AddCommand(docsCommand(), f.handleDocsCommand)
-	b.AddCommand(helpCommand(), f.handleHelpCommand)
 	b.AddCommand(aboutCommand(), f.handleAboutCommand)
 	b.AddCommand(profileCommand(), f.handleProfileCommand)
 	b.AddCommand(rulesCommand(), f.handleRulesCommand)

@@ -39,11 +39,10 @@ func TestLoginWelcomeText(t *testing.T) {
 		"`/lock rate`",
 		"`/lock share ref:<template>`",
 		"`/lock notify [enabled]`",
-		"`/lock log [full] [ref]`",
-		"`/lock deck [ref]`",
+		"`/lock log`",
+		"`/lock deck`",
 		"`/history`",
 		"`/docs`",
-		"`/help`",
 		"/lock load link:https://chastisafe.com/#l/1234",
 	} {
 		if !strings.Contains(text, want) {

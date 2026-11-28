@@ -11,6 +11,7 @@ Notable changes to Locksmith, newest first.
 
 ### Changed
 
+- `/help` is gone. `/docs` has the full command reference, and `/about` carries the install and repository links. The private login reply still includes the short command guide.
 - `/lock progress` daily blocks are more compact: the green tally replaces the all-greens note, the per-day card breakdown and removed-card line are gone, the UTC header is removed, and the day label omits the year. Deck changes use signed deltas, the draw board summary signs red and green removals, and the whole-lock draw tally is labeled `Drawn`. The top section estimates greens left and shows the maximum possible time. Explanation that used to sit in the reply now lives on the `/docs` Commands page.
 - Locksmith stores small deck snapshots for active locks, so `/lock progress` can report exact deck and double up counts after a lock has been running. Hidden decks store only the count, never their card faces.
 - `/lock status` and `/lock draw` show the maximum a freeze can last, 4x the draw interval, alongside how long the lock has been frozen.
