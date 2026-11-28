@@ -32,7 +32,7 @@ func (f *Feature) handleAboutCommand(ctx context.Context, s *discordgo.Session, 
 }
 
 // handleAboutComponent opens the docs index privately when someone presses
-// Browse docs, so the presser can read further without filling the channel.
+// Browse help, so the presser can read further without filling the channel.
 func (f *Feature) handleAboutComponent(ctx context.Context, s *discordgo.Session, i *discordgo.InteractionCreate) error {
 	if i.MessageComponentData().CustomID != aboutCustomID {
 		return bot.ReplyEphemeral(s, i, "This button is out of date. Run `/about` again.")
@@ -44,7 +44,7 @@ func (f *Feature) handleAboutComponent(ctx context.Context, s *discordgo.Session
 	)
 }
 
-// aboutCustomID is the Browse docs button.
+// aboutCustomID is the Browse help button.
 const aboutCustomID = aboutNamespace + ":" + docsIndexKey
 
 func aboutEmbed() *discordgo.MessageEmbed {
@@ -73,7 +73,7 @@ func aboutEmbed() *discordgo.MessageEmbed {
 			},
 		},
 		Footer: &discordgo.MessageEmbedFooter{
-			Text: "Run /login to start, or press Browse docs for the full guide.",
+			Text: "Run /login to start, or press Browse help for the full guide.",
 		},
 	}
 }
@@ -95,7 +95,7 @@ func aboutButtons(clientID string) []discordgo.MessageComponent {
 				URL:   userInstallURL(clientID),
 			},
 			discordgo.Button{
-				Label:    "Browse docs",
+				Label:    "Browse help",
 				Style:    discordgo.SecondaryButton,
 				CustomID: aboutCustomID,
 			},

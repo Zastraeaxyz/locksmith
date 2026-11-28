@@ -42,7 +42,7 @@ func TestLoginWelcomeText(t *testing.T) {
 		"`/lock log`",
 		"`/lock deck`",
 		"`/history`",
-		"`/docs`",
+		"`/help`",
 		"/lock load link:https://chastisafe.com/#l/1234",
 	} {
 		if !strings.Contains(text, want) {

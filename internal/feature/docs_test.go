@@ -12,7 +12,7 @@ import (
 
 func TestDocsCommand(t *testing.T) {
 	cmd := docsCommand()
-	if cmd.Name != "docs" {
+	if cmd.Name != "help" {
 		t.Fatalf("name = %q", cmd.Name)
 	}
 	if strings.TrimSpace(cmd.Description) == "" {

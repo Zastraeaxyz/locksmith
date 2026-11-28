@@ -1,6 +1,6 @@
 package feature
 
-// The documentation module renders the /docs pages. The pages are static, so a
+// The documentation module renders the /help pages. The pages are static, so a
 // page needs no ChastiSafe call and works before a member logs in.
 //
 // Card copy follows the ChastiSafe web app help: green cards are progress, red
@@ -25,7 +25,7 @@ const (
 	chastisafeURL = "https://chastisafe.com"
 )
 
-// docsPage is one topic in /docs.
+// docsPage is one topic in /help.
 type docsPage struct {
 	// Key is the command choice value and part of the button custom ID.
 	Key string
@@ -315,7 +315,7 @@ func commandDocsText() string {
 		"**/profile edit**, **/rules edit**, and **/kinks edit** open a private modal. Mentions are suppressed.",
 		"",
 		"## Bot",
-		"**/docs [page]** opens these pages privately.",
+		"**/help [page]** opens these pages privately.",
 		"**/changelog** shows recent changes. **/about** introduces Locksmith and links ChastiSafe and the repository.",
 	)
 }
@@ -341,7 +341,7 @@ func docsCommand() *discordgo.ApplicationCommand {
 		})
 	}
 	return &discordgo.ApplicationCommand{
-		Name:        "docs",
+		Name:        "help",
 		Description: "Read the Locksmith documentation",
 		Options: []*discordgo.ApplicationCommandOption{
 			{
@@ -376,7 +376,7 @@ const docsIndexKey = "index"
 func (f *Feature) handleDocsComponent(ctx context.Context, s *discordgo.Session, i *discordgo.InteractionCreate) error {
 	key, ok := docsCustomIDKey(i.MessageComponentData().CustomID)
 	if !ok {
-		return bot.ReplyEphemeral(s, i, "This page is out of date. Run `/docs` again.")
+		return bot.ReplyEphemeral(s, i, "This page is out of date. Run `/help` again.")
 	}
 
 	if err := bot.DeferUpdate(s, i); err != nil {

@@ -43,7 +43,7 @@ func TestAboutEmbed(t *testing.T) {
 			t.Errorf("about text missing %q", want)
 		}
 	}
-	if embed.Footer == nil || !strings.Contains(embed.Footer.Text, "Browse docs") {
+	if embed.Footer == nil || !strings.Contains(embed.Footer.Text, "Browse help") {
 		t.Fatalf("footer = %+v", embed.Footer)
 	}
 	if len([]rune(embed.Description)) > 4096 {
@@ -110,15 +110,15 @@ func TestAboutButtons(t *testing.T) {
 		t.Errorf("repo url = %q", got)
 	}
 
-	docsButton, ok := labels["Browse docs"]
+	docsButton, ok := labels["Browse help"]
 	if !ok {
-		t.Fatal("missing Browse docs button")
+		t.Fatal("missing Browse help button")
 	}
 	if docsButton.Style != discordgo.SecondaryButton {
-		t.Errorf("Browse docs style = %v, want secondary", docsButton.Style)
+		t.Errorf("Browse help style = %v, want secondary", docsButton.Style)
 	}
 	if docsButton.CustomID != aboutCustomID {
-		t.Errorf("Browse docs custom ID = %q, want %q", docsButton.CustomID, aboutCustomID)
+		t.Errorf("Browse help custom ID = %q, want %q", docsButton.CustomID, aboutCustomID)
 	}
 	// The docs module must not claim this button, or the press opens an
 	// out-of-date page instead of the index.

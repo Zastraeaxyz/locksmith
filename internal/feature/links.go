@@ -1,7 +1,7 @@
 package feature
 
 // Shared links, install URLs, and the short command guide used by the login
-// reply. The full command reference lives on the /docs Commands page.
+// reply. The full command reference lives on the /help Commands page.
 
 import (
 	"fmt"
@@ -56,7 +56,7 @@ func guideText() string {
 	b.WriteString("• `/lock notify [enabled]` turns DM reminders on or off for locks loaded in the app. `/lock load` locks are watched automatically.\n")
 	b.WriteString("• `/history` lists your completed locks. A private reply includes their codes.\n")
 	b.WriteString("• `/profile`, `/rules`, and `/kinks` view or edit your markdown documents.\n")
-	b.WriteString("• `/docs` explains every command, card, and button in detail.\n")
+	b.WriteString("• `/help` explains every command, card, and button in detail.\n")
 	b.WriteString("• `/changelog` shows changes.\n")
 	b.WriteString("• `/logout` removes your saved code.\n\n")
 
