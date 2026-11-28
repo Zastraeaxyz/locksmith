@@ -83,9 +83,10 @@ type progressEventInfo struct {
 	exact     bool
 	unknown   bool
 
-	hasStun   bool
-	drawsLost int
-	stunExact bool
+	hasStun       bool
+	drawsLost     int
+	stunExact     bool
+	stunEstimated bool
 
 	clamped       bool
 	clampedRemove bool
@@ -846,7 +847,7 @@ func (t progressDayTally) detailText(lock *cs.LoadedLock) string {
 		case t.stunLost > 0:
 			lines = append(lines, fmt.Sprintf("⚡ Stun: -%d draws%s; another loss not recorded.", t.stunLost, penalty))
 		default:
-			lines = append(lines, "⚡ Stun: lost draws not recorded.")
+			lines = append(lines, "⚡ Stun: no extra draws lost.")
 		}
 	}
 	lines = append(lines, t.notes...)

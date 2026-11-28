@@ -544,22 +544,23 @@ func TestProgressMaxTimeAddsKnownStunLoss(t *testing.T) {
 
 func TestProgressStunInfos(t *testing.T) {
 	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	lock := &cs.LoadedLock{Type: "card", Regularity: 60, MaxPicks: 10, LoadTime: cs.Time{Time: now.Add(-8 * time.Hour)}}
 	events := []cs.LogEntry{
-		{Timestamp: cs.Time{Time: now.Add(-3 * time.Hour)}, EventType: 39},
+		{Timestamp: cs.Time{Time: now.Add(-8 * time.Hour)}, EventType: 39},
 		{Timestamp: cs.Time{Time: now.Add(-time.Hour)}, EventType: 6, Card: "t", Actor: 2},
 	}
 	observations := []store.LockObservation{
-		{LockID: "lock", ObservedAt: now.Add(-time.Hour - 2*time.Second), Picks: 6},
+		{LockID: "lock", ObservedAt: now.Add(-time.Hour - 2*time.Second), Picks: 7},
 		{LockID: "lock", ObservedAt: now.Add(-time.Hour + 2*time.Second), Picks: 0},
 	}
 	infos := make([]progressEventInfo, len(events))
-	progressStunInfos(events, observations, infos)
+	progressStunInfos(lock, events, observations, infos)
 	if !infos[1].hasStun || !infos[1].stunExact || infos[1].drawsLost != 6 {
-		t.Fatalf("stun info = %+v, want 6 lost draws", infos[1])
+		t.Fatalf("exact stun info = %+v, want 6 lost draws", infos[1])
 	}
 
 	infos = make([]progressEventInfo, len(events))
-	progressStunInfos(events, nil, infos)
+	progressStunInfos(lock, events, nil, infos)
 	if !infos[1].hasStun || infos[1].stunExact {
 		t.Fatalf("stun without observations = %+v, want unknown", infos[1])
 	}

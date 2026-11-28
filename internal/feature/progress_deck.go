@@ -31,7 +31,7 @@ func progressStates(lock *cs.LoadedLock, events []cs.LogEntry, infos []progressE
 			if _, ok := starts[key]; !ok {
 				starts[key] = ends[key]
 			}
-			progressStunInfos(events, observations, infos)
+			progressStunInfos(lock, events, observations, infos)
 			return ends, starts
 		}
 		// The exact walk failed. Fall through to the observation model, but
@@ -57,7 +57,7 @@ func progressStates(lock *cs.LoadedLock, events []cs.LogEntry, infos []progressE
 			starts[key] = ends[key]
 		}
 	}
-	progressStunInfos(events, observations, infos)
+	progressStunInfos(lock, events, observations, infos)
 	return ends, starts
 }
 
@@ -271,6 +271,9 @@ func (m *progressDeckModel) observationsAround(at time.Time) (*store.LockObserva
 	var before, after *store.LockObservation
 	for idx := range m.observations {
 		obs := &m.observations[idx]
+		if obs.PicksOnly {
+			continue
+		}
 		if !obs.ObservedAt.After(at) {
 			before = obs
 			continue
@@ -340,16 +343,19 @@ func (m *progressDeckModel) setInfo(idx int, info progressEventInfo) {
 }
 
 func (m *progressDeckModel) doubleObservations(at time.Time) (*store.LockObservation, *store.LockObservation) {
-	return progressObservationPair(m.observations, at)
+	return progressObservationPair(m.observations, at, true)
 }
 
 // progressObservationPair returns the nearest observation before and after a
 // moment. Log timestamps have second precision, so the before side needs a one
 // second margin.
-func progressObservationPair(observations []store.LockObservation, at time.Time) (*store.LockObservation, *store.LockObservation) {
+func progressObservationPair(observations []store.LockObservation, at time.Time, skipPicksOnly bool) (*store.LockObservation, *store.LockObservation) {
 	var before, after *store.LockObservation
 	for idx := range observations {
 		obs := &observations[idx]
+		if skipPicksOnly && obs.PicksOnly {
+			continue
+		}
 		if !obs.ObservedAt.Add(time.Second).Before(at) {
 			if obs.ObservedAt.After(at) && after == nil {
 				after = obs
@@ -364,9 +370,10 @@ func progressObservationPair(observations []store.LockObservation, at time.Time)
 	return before, after
 }
 
-// progressStunInfos records how many available draws a stun wiped. Only a
-// clean observation pair around the stun is exact.
-func progressStunInfos(events []cs.LogEntry, observations []store.LockObservation, infos []progressEventInfo) {
+// progressStunInfos records how many available draws a stun wiped. An exact
+// observation pair wins. Without one, the loss is estimated from the elapsed
+// time since the last consuming draw.
+func progressStunInfos(lock *cs.LoadedLock, events []cs.LogEntry, observations []store.LockObservation, infos []progressEventInfo) {
 	for idx, entry := range events {
 		if entry.EventType != 6 {
 			continue
@@ -377,17 +384,19 @@ func progressStunInfos(events []cs.LogEntry, observations []store.LockObservatio
 		}
 		info := infos[idx]
 		info.hasStun = true
-		before, after := progressObservationPair(observations, entry.Timestamp.Time)
-		if before != nil && after != nil {
+		before, after := progressObservationPair(observations, entry.Timestamp.Time, false)
+		if before != nil && after != nil && before.Picks > 0 {
 			beforeIdx := progressEventCountAtOrBefore(events, before.ObservedAt)
 			afterIdx := progressEventCountAtOrBefore(events, after.ObservedAt)
 			if beforeIdx == idx && afterIdx == idx+1 {
-				lost := before.Picks - after.Picks
+				lost := before.Picks - after.Picks - 1
 				if lost < 0 {
 					lost = 0
 				}
 				info.drawsLost = lost
 				info.stunExact = true
+				infos[idx] = info
+				continue
 			}
 		}
 		infos[idx] = info
