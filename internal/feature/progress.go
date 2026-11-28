@@ -361,7 +361,7 @@ func progressForecastText(lock *cs.LoadedLock, state progressDeckState, events [
 		lines = append(lines, fmt.Sprintf("Greens left: ~%d (range %d to %d)", point, low, high))
 	}
 	if remaining, ok := progressTimeRemaining(lock, state); ok {
-		lines = append(lines, fmt.Sprintf("Time remaining: up to %s", elapsedLabel(remaining)))
+		lines = append(lines, fmt.Sprintf("Max possible time: %s", elapsedLabel(remaining)))
 	}
 	return strings.Join(lines, "\n")
 }

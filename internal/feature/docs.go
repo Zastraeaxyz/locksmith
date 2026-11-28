@@ -122,7 +122,7 @@ var docsPages = []docsPage{
 			"Run `/lock deck` to see the deck composition. Drawn cards show their revealed faces, and cards still in a hidden deck show card backs. `ref:` picks another active card lock, and `public:true` posts the grid in the channel.",
 			"",
 			"**Progress**",
-			"Run `/lock progress` for a day-by-day report of signed deck changes, greens left, and time remaining. See the Commands page for every option and caveat.",
+			"Run `/lock progress` for a day-by-day report of signed deck changes, greens left, and maximum possible time. See the Commands page for every option and caveat.",
 			"",
 			"**When it is ready**",
 			"• **Open** shows the code privately in a server.",
@@ -312,7 +312,7 @@ func commandDocsFields() []*discordgo.MessageEmbedField {
 				"**/lock draw [auto]** opens the public draw board. **Draw** picks, **Stop** closes. Ready boards offer **Open**, **Put green back**, **Reset**, and **Let keyholder decide**. `auto:true` takes every available draw.",
 				"**/lock deck [ref] [public]** shows the known deck as icons. Hidden cards show backs.",
 				"**/lock log [full] [ref] [public]** shows draws from the last five minutes or the whole log. Codes are redacted in public logs.",
-				"**/lock progress [ref] [days] [public]** shows signed daily deck changes, greens left, and time remaining. `days` limits the report.",
+				"**/lock progress [ref] [days] [public]** shows signed daily deck changes, greens left, and maximum possible time. `days` limits the report.",
 			),
 		},
 		{
@@ -322,7 +322,7 @@ func commandDocsFields() []*discordgo.MessageEmbedField {
 				"The green tally is drawn over the goal, or `32/?` when an all-greens deck hides its total.",
 				"A visible deck is exact. A hidden deck uses stored counts; faces are never read. A double up is exact only when counts exist before and after it. Missing counts show unknown, not a guessed range.",
 				"Greens left is estimated from the observed draw mix for hidden decks.",
-				"Time remaining is the maximum: every card left times the draw interval. It is draw time only and excludes freezes, stuns, extra draws, doublers, and resets. It is omitted when the requirement cannot be met.",
+				"Max possible time is every card left times the draw interval. It is draw time only and excludes freezes, stuns, extra draws, doublers, and resets. It is omitted when the requirement cannot be met.",
 			),
 		},
 		{
