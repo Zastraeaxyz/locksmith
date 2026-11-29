@@ -520,11 +520,11 @@ func (d *templateDraft) templatePatch(original *cs.Template) (map[string]any, er
 	}
 	setInt("fakesmin", max(d.fakesMin, 0), original.FakesMin)
 	setInt("fakesmax", max(d.fakesMax, 0), original.FakesMax)
-	if d.taskRollerID != original.TaskRollerID {
+	if normalizeID(d.taskRollerID) != normalizeID(original.TaskRollerID) {
 		payload["taskrollerid"] = optionalID(d.taskRollerID)
 	}
 	setString("taskMissPenalty", d.taskMissPenalty, string(original.TaskMissPenalty))
-	if d.botID != original.BotID {
+	if normalizeID(d.botID) != normalizeID(original.BotID) {
 		payload["botid"] = optionalID(d.botID)
 	}
 	setString("botname", d.botName, original.BotName)
