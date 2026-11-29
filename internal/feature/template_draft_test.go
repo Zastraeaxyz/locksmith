@@ -82,6 +82,9 @@ func TestTemplateCreatePayloadCard(t *testing.T) {
 func TestTemplateCreatePayloadTimer(t *testing.T) {
 	d := newTemplateDraft(templateKindTimer)
 	d.name = "Timer"
+	if _, err := d.createPayload(); err == nil || !strings.Contains(err.Error(), "maximum timer") {
+		t.Fatalf("missing timer error = %v", err)
+	}
 	d.timerMin = 12 * time.Hour
 	d.timerMax = 2 * 24 * time.Hour
 	payload, err := d.createPayload()
@@ -118,6 +121,8 @@ func TestTemplatePatchOnlyChangedFields(t *testing.T) {
 	original := &cs.Template{
 		ID:              "tpl-1",
 		LockName:        "Old",
+		LockType:        "TIMEDLOCK",
+		TimerMax:        3600,
 		Description:     "Old description",
 		Status:          "ENABLED",
 		Hidden:          "no",
@@ -152,7 +157,7 @@ func TestTemplatePatchOnlyChangedFields(t *testing.T) {
 }
 
 func TestTemplatePatchEmpty(t *testing.T) {
-	original := &cs.Template{ID: "tpl-1", LockName: "Same", Status: "ENABLED"}
+	original := &cs.Template{ID: "tpl-1", LockName: "Same", LockType: "TIMEDLOCK", TimerMax: 3600, Status: "ENABLED"}
 	d := draftFromTemplate(original)
 	patch, err := d.templatePatch(original)
 	if err != nil {

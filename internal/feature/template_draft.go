@@ -243,6 +243,9 @@ func (d *templateDraft) createPayload() (map[string]any, error) {
 	if d.timerMax > 0 && d.timerMin > d.timerMax {
 		return nil, errors.New("The minimum timer is larger than the maximum timer.")
 	}
+	if d.kind == templateKindTimer && d.timerMax <= 0 {
+		return nil, errors.New("Set a maximum timer before creating a timer lock.")
+	}
 	regularity, err := wholeMinutes(d.regularity)
 	if err != nil {
 		return nil, fmt.Errorf("Draw interval: %w", err)
@@ -404,6 +407,9 @@ func (d *templateDraft) validateForSave() error {
 	}
 	if d.timerMax > 0 && d.timerMin > d.timerMax {
 		return errors.New("The minimum timer is larger than the maximum timer.")
+	}
+	if d.kind == templateKindTimer && d.timerMax <= 0 {
+		return errors.New("Set a maximum timer before saving a timer lock.")
 	}
 	if d.kind == templateKindCard {
 		usable := 0
