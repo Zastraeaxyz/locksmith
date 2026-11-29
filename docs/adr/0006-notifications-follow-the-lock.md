@@ -24,6 +24,10 @@ Locksmith now treats a freeze as internal scheduling state:
   the real end, so a flag still set at that point is treated as a timing lag,
   not a freeze that overran. The bot sends one notification when the freeze is
   actually over, and it never asks the member to run anything.
+- Opening the draw board, drawing a card, or checking `/lock status` ends the
+  tracked freeze at once. The queued 4x notice is cancelled and the next check
+  moves to the next draw, so a notice cannot arrive after the member has seen
+  the freeze end.
 - `/lock notify` stays as the entry point for a lock loaded in the ChastiSafe
   app, and now accepts a frozen card lock.
 - At startup the bot restores a watch for every member with a saved code and no
@@ -50,7 +54,9 @@ Locksmith now treats a freeze as internal scheduling state:
 - A `notifications` row stays until the member turns reminders off, logs out,
   or the lock is ready or gone. Ending a watch on a freeze is a bug.
 - Freeze state is stored in `freeze_start_at` and `freeze_ping_at`, so the
-  late check survives a restart and the notice is sent once per freeze.
+  late check survives a restart and the notice is sent once per freeze. A
+  member who sees the freeze end in Locksmith cancels the notice before it is
+  due.
 - A member who turned reminders off is not restored at startup. Watching a lock
   again through `/lock load` or `/lock notify` clears the opt-out.
 - An opt-out made before this change was not recorded, so that member can be

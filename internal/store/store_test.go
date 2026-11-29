@@ -292,6 +292,84 @@ func TestFreezeRoundTrip(t *testing.T) {
 	}
 }
 
+func TestRecordSeenDrawClearsTheFreeze(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	since := now.Add(-time.Hour)
+
+	if err := st.Watch(ctx, Watch{
+		DiscordUserID: "user-1",
+		LockID:        "lock-1",
+		LastDraws:     "r",
+		NextCheckAt:   now,
+	}); err != nil {
+		t.Fatalf("Watch: %v", err)
+	}
+	if err := st.RecordFreeze(ctx, Freeze{
+		DiscordUserID: "user-1",
+		LockID:        "lock-1",
+		StartAt:       since,
+		PingAt:        now.Add(3 * time.Hour),
+	}); err != nil {
+		t.Fatalf("RecordFreeze: %v", err)
+	}
+
+	next := now.Add(time.Hour)
+	if err := st.RecordSeenDraw(ctx, SeenDraw{
+		DiscordUserID: "user-1",
+		LockID:        "lock-1",
+		LastDraws:     "rg",
+		LastPicks:     0,
+		NextCheckAt:   next,
+	}); err != nil {
+		t.Fatalf("RecordSeenDraw: %v", err)
+	}
+
+	got, err := st.Notification(ctx, "user-1")
+	if err != nil || got == nil {
+		t.Fatalf("Notification: %v, %+v", err, got)
+	}
+	if !got.FreezeStartAt.IsZero() || !got.FreezePingAt.IsZero() {
+		t.Fatalf("freeze after seen draw = %+v", got)
+	}
+	if got.LastDraws != "rg" || got.LastPicks != 0 || !got.NextCheckAt.Equal(next) {
+		t.Fatalf("draw state = %+v", got)
+	}
+
+	// A watch on another lock keeps its freeze.
+	if err := st.Watch(ctx, Watch{
+		DiscordUserID: "user-1",
+		LockID:        "lock-2",
+		NextCheckAt:   now,
+	}); err != nil {
+		t.Fatalf("Watch new lock: %v", err)
+	}
+	if err := st.RecordFreeze(ctx, Freeze{
+		DiscordUserID: "user-1",
+		LockID:        "lock-2",
+		StartAt:       since,
+		PingAt:        now.Add(3 * time.Hour),
+	}); err != nil {
+		t.Fatalf("RecordFreeze second: %v", err)
+	}
+	if err := st.RecordSeenDraw(ctx, SeenDraw{
+		DiscordUserID: "user-1",
+		LockID:        "lock-1",
+		LastPicks:     1,
+		NextCheckAt:   next,
+	}); err != nil {
+		t.Fatalf("RecordSeenDraw other lock: %v", err)
+	}
+	got, err = st.Notification(ctx, "user-1")
+	if err != nil || got == nil {
+		t.Fatalf("Notification after other lock: %v, %+v", err, got)
+	}
+	if got.LockID != "lock-2" || got.FreezeStartAt.IsZero() || got.FreezePingAt.IsZero() {
+		t.Fatalf("another lock's freeze was changed: %+v", got)
+	}
+}
+
 func TestUnwatchedCredentialIDs(t *testing.T) {
 	ctx := context.Background()
 	st := openTestStore(t)

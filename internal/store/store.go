@@ -87,6 +87,17 @@ type Draws struct {
 	NextCheckAt    time.Time
 }
 
+// SeenDraw records a draw state the member has already seen in Locksmith. It
+// updates the draw schedule like Draws and ends any tracked freeze, because a
+// freeze the member has seen end must not still have a notice queued.
+type SeenDraw struct {
+	DiscordUserID string
+	LockID        string
+	LastDraws     string
+	LastPicks     int
+	NextCheckAt   time.Time
+}
+
 // Reminder records the check-in reminder stage for the current cycle.
 type Reminder struct {
 	DiscordUserID string
@@ -465,6 +476,21 @@ func (s *Store) RecordDraws(ctx context.Context, d Draws) error {
 		WHERE discord_user_id = ?`,
 		d.LockID, d.LastDraws, d.LastPicks, d.LastNotifiedAt.Unix(),
 		d.NextCheckAt.Unix(), d.DiscordUserID,
+	)
+	return err
+}
+
+// RecordSeenDraw stores a draw state the member has already seen. It ends any
+// tracked freeze, so a notice queued for it cannot arrive after the member has
+// seen the lock unfrozen. A watch on another lock keeps its state.
+func (s *Store) RecordSeenDraw(ctx context.Context, d SeenDraw) error {
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE notifications
+		SET last_draws = ?, last_picks = ?, next_check_at = ?,
+			freeze_start_at = 0, freeze_ping_at = 0
+		WHERE discord_user_id = ? AND lock_id = ?`,
+		d.LastDraws, d.LastPicks, d.NextCheckAt.Unix(),
+		d.DiscordUserID, d.LockID,
 	)
 	return err
 }

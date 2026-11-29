@@ -3,6 +3,7 @@ package feature
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"path/filepath"
 	"testing"
 	"time"
@@ -299,6 +300,166 @@ func TestTrackFreezeIgnoresTheKeyholderGuarantee(t *testing.T) {
 	}
 }
 
+func TestMarkSubscriptionSeenClearsTheFreeze(t *testing.T) {
+	ctx := context.Background()
+	st := openNotificationStore(t)
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	since := now.Add(-time.Hour)
+	ping := now.Add(3 * time.Hour)
+	watchFrozenLock(t, st, since, ping)
+
+	f := &Feature{store: st, now: func() time.Time { return now }, log: slog.Default()}
+	lock := &cs.LoadedLock{ID: "lock-1", Type: "card", Regularity: 60, Wait: 3600}
+
+	f.markSubscriptionSeen(ctx, "user-1", lock)
+
+	stored, err := st.Notification(ctx, "user-1")
+	if err != nil || stored == nil {
+		t.Fatalf("Notification: %v, %+v", err, stored)
+	}
+	if !stored.FreezeStartAt.IsZero() || !stored.FreezePingAt.IsZero() {
+		t.Fatalf("freeze after a seen draw = %+v", stored)
+	}
+	if want := now.Add(time.Hour + 2*time.Second); !stored.NextCheckAt.Equal(want) {
+		t.Fatalf("next check = %v, want %v", stored.NextCheckAt, want)
+	}
+	if stored.LastPicks != 0 {
+		t.Fatalf("last picks = %d, want 0", stored.LastPicks)
+	}
+}
+
+func TestMarkSubscriptionSeenLeavesAFrozenLock(t *testing.T) {
+	ctx := context.Background()
+	st := openNotificationStore(t)
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	since := now.Add(-time.Hour)
+	ping := now.Add(3 * time.Hour)
+	watchFrozenLock(t, st, since, ping)
+
+	f := &Feature{store: st, now: func() time.Time { return now }, log: slog.Default()}
+	lock := &cs.LoadedLock{ID: "lock-1", Type: "card", FrozenByCard: true, Regularity: 60, Wait: 3600}
+
+	f.markSubscriptionSeen(ctx, "user-1", lock)
+
+	stored, err := st.Notification(ctx, "user-1")
+	if err != nil || stored == nil {
+		t.Fatalf("Notification: %v, %+v", err, stored)
+	}
+	if !stored.FreezeStartAt.Equal(since) || !stored.FreezePingAt.Equal(ping) {
+		t.Fatalf("freeze changed for a frozen lock: %+v", stored)
+	}
+}
+
+func TestMarkSubscriptionSeenIgnoresAnotherLock(t *testing.T) {
+	ctx := context.Background()
+	st := openNotificationStore(t)
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	since := now.Add(-time.Hour)
+	ping := now.Add(3 * time.Hour)
+	watchFrozenLock(t, st, since, ping)
+
+	f := &Feature{store: st, now: func() time.Time { return now }, log: slog.Default()}
+	lock := &cs.LoadedLock{ID: "lock-2", Type: "card", Regularity: 60, Picks: 1}
+
+	f.markSubscriptionSeen(ctx, "user-1", lock)
+
+	stored, err := st.Notification(ctx, "user-1")
+	if err != nil || stored == nil {
+		t.Fatalf("Notification: %v, %+v", err, stored)
+	}
+	if stored.LockID != "lock-1" || !stored.FreezeStartAt.Equal(since) || !stored.FreezePingAt.Equal(ping) {
+		t.Fatalf("another lock's subscription changed: %+v", stored)
+	}
+}
+
+func TestMarkSubscriptionsSeenMarksTheWatchedLock(t *testing.T) {
+	ctx := context.Background()
+	st := openNotificationStore(t)
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	watchFrozenLock(t, st, now.Add(-time.Hour), now.Add(3*time.Hour))
+
+	f := &Feature{store: st, now: func() time.Time { return now }, log: slog.Default()}
+	locks := []cs.LoadedLock{
+		{ID: "lock-2", Type: "card", Picks: 1},
+		{ID: "lock-1", Type: "card", Regularity: 60, Wait: 3600},
+	}
+
+	f.markSubscriptionsSeen(ctx, "user-1", locks)
+
+	stored, err := st.Notification(ctx, "user-1")
+	if err != nil || stored == nil {
+		t.Fatalf("Notification: %v, %+v", err, stored)
+	}
+	if !stored.FreezeStartAt.IsZero() || !stored.FreezePingAt.IsZero() {
+		t.Fatalf("the watched lock kept its freeze: %+v", stored)
+	}
+}
+
+func TestDrawPickMarksTheSubscriptionSeen(t *testing.T) {
+	ctx := context.Background()
+	api := newFakeAPI()
+	api.serveBody(t, http.MethodGet, testChastiSafeBaseURL+"/pick/lock-1", http.StatusOK,
+		[]byte(`{"status":0,"card":"r","lock":{"id":"lock-1","type":"card","picks":1,"frozenByCard":true}}`))
+	api.serveBody(t, http.MethodGet, testChastiSafeBaseURL+"/loaded", http.StatusOK,
+		[]byte(`[{"id":"lock-1","type":"card","picks":0,"wait":3600,"lockeeId":"me"}]`))
+
+	st := openNotificationStore(t)
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	watchFrozenLock(t, st, now.Add(-time.Hour), now.Add(3*time.Hour))
+
+	client := freezeTestClient(t, api)
+	f := &Feature{store: st, now: func() time.Time { return now }, log: slog.Default()}
+	session := &drawSession{ownerID: "user-1", lockID: "lock-1"}
+	lock := &cs.LoadedLock{ID: "lock-1", Type: "card", Picks: 1, LockeeID: "me"}
+
+	if _, _, err := f.drawPick(ctx, client, session, lock, false); err != nil {
+		t.Fatalf("drawPick: %v", err)
+	}
+
+	stored, err := st.Notification(ctx, "user-1")
+	if err != nil || stored == nil {
+		t.Fatalf("Notification: %v, %+v", err, stored)
+	}
+	if !stored.FreezeStartAt.IsZero() || !stored.FreezePingAt.IsZero() {
+		t.Fatalf("draw left the freeze notice queued: %+v", stored)
+	}
+	if want := now.Add(time.Hour + 2*time.Second); !stored.NextCheckAt.Equal(want) {
+		t.Fatalf("next check = %v, want the next draw at %v", stored.NextCheckAt, want)
+	}
+}
+
+func TestDrawPickByKeyholderLeavesTheFreeze(t *testing.T) {
+	ctx := context.Background()
+	api := newFakeAPI()
+	api.serveBody(t, http.MethodGet, testChastiSafeBaseURL+"/pick/lock-1", http.StatusOK,
+		[]byte(`{"status":0,"card":"r","lock":{"id":"lock-1","type":"card","picks":1}}`))
+	api.serveBody(t, http.MethodGet, testChastiSafeBaseURL+"/loaded", http.StatusOK,
+		[]byte(`[{"id":"lock-1","type":"card","picks":0,"wait":3600,"lockeeId":"me"}]`))
+
+	st := openNotificationStore(t)
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	since := now.Add(-time.Hour)
+	ping := now.Add(3 * time.Hour)
+	watchFrozenLock(t, st, since, ping)
+
+	client := freezeTestClient(t, api)
+	f := &Feature{store: st, now: func() time.Time { return now }, log: slog.Default()}
+	session := &drawSession{ownerID: "user-1", lockID: "lock-1"}
+	lock := &cs.LoadedLock{ID: "lock-1", Type: "card", Picks: 1, LockeeID: "me"}
+
+	if _, _, err := f.drawPick(ctx, client, session, lock, true); err != nil {
+		t.Fatalf("drawPick: %v", err)
+	}
+
+	stored, err := st.Notification(ctx, "user-1")
+	if err != nil || stored == nil {
+		t.Fatalf("Notification: %v, %+v", err, stored)
+	}
+	if !stored.FreezeStartAt.Equal(since) || !stored.FreezePingAt.Equal(ping) {
+		t.Fatalf("a keyholder draw cleared the lockee's freeze: %+v", stored)
+	}
+}
+
 // watchFrozenLock stores a watch and a freeze that is due for its notice.
 func watchFrozenLock(t *testing.T, st *store.Store, since, ping time.Time) store.Notification {
 	t.Helper()
@@ -373,6 +534,33 @@ func TestPingFreezeWindowDropsAnEndlessCardFlag(t *testing.T) {
 	}
 	if !stored.FreezeStartAt.Equal(since) {
 		t.Fatalf("start = %v, want the start kept for the first draw", stored.FreezeStartAt)
+	}
+}
+
+func TestPingFreezeWindowSkipsAClearedNotice(t *testing.T) {
+	ctx := context.Background()
+	st := openNotificationStore(t)
+	since := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	ping := since.Add(4 * time.Hour)
+	now := ping.Add(2 * time.Second)
+	n := watchFrozenLock(t, st, since, ping)
+
+	// The member drew from the board after this poll loaded its subscription.
+	if err := st.ClearFreeze(ctx, "user-1", "lock-1"); err != nil {
+		t.Fatalf("ClearFreeze: %v", err)
+	}
+
+	f := &Feature{store: st, now: func() time.Time { return now }, log: slog.Default()}
+	lock := &cs.LoadedLock{ID: "lock-1", Type: "card", Regularity: 60}
+
+	f.pingFreezeWindow(ctx, nil, "user-1", lock, n, now)
+
+	stored, err := st.Notification(ctx, "user-1")
+	if err != nil || stored == nil {
+		t.Fatalf("Notification: %v, %+v", err, stored)
+	}
+	if !stored.FreezeStartAt.IsZero() || !stored.FreezePingAt.IsZero() {
+		t.Fatalf("cleared notice was restored: %+v", stored)
 	}
 }
 

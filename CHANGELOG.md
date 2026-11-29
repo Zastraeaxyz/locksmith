@@ -9,6 +9,10 @@ Notable changes to Locksmith, newest first.
 - `/settings` opens a private settings message. Its first setting is a timezone menu: pick a region and a city, or type an IANA name or an offset such as `UTC+2`. Zones show their current UTC offset, and the default is UTC. Settings are stored per member, survive `/logout`, and do not need a ChastiSafe login.
 - `/lock progress` breaks days at midnight in the timezone from `/settings` instead of always using UTC, and names the zone in the report when it is not UTC. `days` counts local days too.
 
+### Fixed
+
+- Opening the draw board, drawing a card, or running `/lock status` now ends a tracked freeze at once. The queued 4x freeze notice is cancelled and the next check is scheduled for the next draw, so a freeze DM can no longer arrive after the member has already seen the freeze end.
+
 ## 2026-11-27
 
 ### Added

@@ -327,6 +327,37 @@ func (f *Feature) nextNotificationCheck(lock *cs.LoadedLock, now time.Time, draw
 	return next
 }
 
+// markSubscriptionSeen records that the member has just seen this lock's draw
+// state in Locksmith. It ends a tracked freeze, so a notice queued for it
+// cannot arrive after the member has seen the lock unfrozen, and it moves the
+// next check to the next draw. A real freeze is left alone, and a watch on
+// another lock is untouched.
+func (f *Feature) markSubscriptionSeen(ctx context.Context, userID string, lock *cs.LoadedLock) {
+	if f == nil || f.store == nil || lock == nil || userID == "" || lock.IsFrozen() {
+		return
+	}
+	now := f.now()
+	draws := lock.DrawsAvailable()
+	if err := f.store.RecordSeenDraw(ctx, store.SeenDraw{
+		DiscordUserID: userID,
+		LockID:        lock.ID.String(),
+		LastDraws:     string(lock.Draws),
+		LastPicks:     draws,
+		NextCheckAt:   f.nextNotificationCheck(lock, now, draws, false),
+	}); err != nil {
+		f.log.Warn("marking a subscription seen",
+			"user_id", userID, "lock_id", lock.ID.String(), "err", err)
+	}
+}
+
+// markSubscriptionsSeen marks each lock the member has just seen. The store
+// only updates the watched lock, so the others are no-ops.
+func (f *Feature) markSubscriptionsSeen(ctx context.Context, userID string, locks []cs.LoadedLock) {
+	for idx := range locks {
+		f.markSubscriptionSeen(ctx, userID, &locks[idx])
+	}
+}
+
 // freezeWindow is the freeze a lock is in, as far as the lock log can tell.
 // A keyholder freeze has no known end, so it only carries the interval for the
 // post-freeze draw check. ok is false when the log has no usable start.
@@ -409,10 +440,28 @@ func (f *Feature) trackFreeze(ctx context.Context, userID string, lock *cs.Loade
 // has passed. A card freeze lasts at most four draw intervals, so a flag still
 // set at that point is a timing lag: the notice waits a minute and looks again
 // rather than claiming the freeze overran. It keeps the freeze start, so the
-// first draw after the freeze still produces a draw notification.
+// first draw after the freeze still produces a draw notification. A notice the
+// member has already seen end in Locksmith is cancelled before it is sent.
 func (f *Feature) pingFreezeWindow(ctx context.Context, s *discordgo.Session, userID string, lock *cs.LoadedLock, n store.Notification, now time.Time) {
 	if n.FreezePingAt.IsZero() || now.Before(n.FreezePingAt) {
 		return
+	}
+	// The member may have ended the freeze from the draw board since this poll
+	// loaded the subscription. Re-read it so a cleared or moved notice is not
+	// sent late.
+	if f.store != nil {
+		current, err := f.store.Notification(ctx, userID)
+		if err != nil {
+			f.log.Warn("reloading a freeze notice", "user_id", userID, "err", err)
+			return
+		}
+		if current == nil ||
+			current.FreezePingAt.IsZero() ||
+			now.Before(current.FreezePingAt) ||
+			!current.FreezeStartAt.Equal(n.FreezeStartAt) {
+			return
+		}
+		n = *current
 	}
 	if lock.IsFrozen() {
 		maximum := freezeGuaranteeAt(n.FreezeStartAt, time.Duration(lock.Regularity)*time.Minute)

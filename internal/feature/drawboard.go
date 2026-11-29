@@ -176,6 +176,15 @@ func (f *Feature) postDrawBoard(ctx context.Context, s *discordgo.Session, i *di
 	now := f.now()
 	locks, freeze := f.freshLocks(ctx, client, locks, now)
 
+	// Opening the board shows the member this lock, even when the board then
+	// refuses because no draw has accrued. Mark it seen before the refusal can
+	// return without a lock, so a freeze notice that is now stale is cancelled.
+	seen := findLockByID(locks, lockID)
+	if seen == nil && lockID == "" {
+		seen = activeCardLock(locks, cred.ChastiSafeID)
+	}
+	f.markSubscriptionSeen(ctx, userID, seen)
+
 	lock, refusal := f.resolveBoardLock(locks, freeze, cred.ChastiSafeID, lockID, now)
 	if lock == nil {
 		return f.replyDrawPrivate(s, i, refusal)

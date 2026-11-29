@@ -100,6 +100,11 @@ func (f *Feature) drawNext(ctx context.Context, s *discordgo.Session, i *discord
 	if !ok {
 		return f.renderBoard(s, i, session, nil, false, note)
 	}
+	// The member is looking at the lock, so a freeze notice queued for it is
+	// stale. A keyholder press leaves the lockee's subscription alone.
+	if bot.UserID(i) == session.ownerID {
+		f.markSubscriptionSeen(ctx, session.ownerID, lock)
+	}
 
 	switch {
 	case lock.IsReady():
@@ -154,6 +159,11 @@ func (f *Feature) drawPick(ctx context.Context, client *cs.Client, session *draw
 	}
 	if updated == nil {
 		updated = lock
+	}
+	// The draw proves the freeze was over. Update the member's subscription so
+	// a queued freeze notice cannot arrive after they have drawn.
+	if !byKeyholder {
+		f.markSubscriptionSeen(ctx, session.ownerID, updated)
 	}
 	session.setLock(updated)
 	f.observeLock(ctx, updated)

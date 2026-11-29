@@ -168,7 +168,7 @@ var docsPages = []docsPage{
 			"`/lock load` subscribes you automatically. A lock loaded in the ChastiSafe app is picked up when Locksmith next starts, or immediately with `/lock notify`, which watches the newest active card lock, even a frozen one, or the next check-in lock. A member watches one lock at a time; a new subscription replaces the old one.",
 			"",
 			"**Freezes do not stop reminders**",
-			"A freeze pauses draws, not notifications. Locksmith keeps checking a frozen lock and announces the first draw after it ends. At 4x the draw interval, the longest a freeze card holds, it checks once more a minute later instead of assuming the freeze overran. There is nothing to run and nothing to turn back on.",
+			"A freeze pauses draws, not notifications. Locksmith keeps checking a frozen lock and announces the first draw after it ends. At 4x the draw interval, the longest a freeze card holds, it checks once more a minute later instead of assuming the freeze overran. Opening the draw board, drawing, or running `/lock status` after the freeze ends cancels the queued freeze notice right away and schedules the next draw reminder. There is nothing to run and nothing to turn back on.",
 			"",
 			"**Notification DMs are temporary**",
 			"A newer draw or check-in notification replaces the old DM, and anything older than a day is deleted. `/lock notify enabled:false`, `/logout`, or a new subscription clears the rest.",

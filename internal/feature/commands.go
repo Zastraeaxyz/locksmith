@@ -419,6 +419,7 @@ func (f *Feature) handleLockStatus(ctx context.Context, s *discordgo.Session, i 
 	now := f.now()
 	own, freeze := f.freshLocks(ctx, client, ownLocks(locks, cred.ChastiSafeID), now)
 	f.observeLocks(ctx, own)
+	f.markSubscriptionsSeen(ctx, userID, own)
 	views := ownLockViews(own, cred.ChastiSafeID)
 	if len(views) == 0 {
 		return bot.EditChunks(s, i, "You have no active ChastiSafe locks.", !public)
