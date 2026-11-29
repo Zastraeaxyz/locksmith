@@ -6,6 +6,9 @@ Notable changes to Locksmith, newest first.
 
 ### Added
 
+- `/template create`, `/template edit`, `/template view`, and `/template delete` let a keyholder manage lock templates in Discord. Creating and editing use a private sectioned form for basics, loading rules, cards or timer, check-ins, purposes, resets, hygiene, and extras. Nothing is sent to ChastiSafe until the review panel is confirmed, and drafts expire after 30 minutes.
+- `/template view` shows the lockee view next to the keyholder-only settings, including the passcode, visibility, penalties, hygiene, fake locks, and the task roller. It offers Share, Edit, Delete, and Open in ChastiSafe.
+- `/template delete` asks for a typed `YES DELETE` confirmation and warns that deleting a template can stop updates for lockees using it, and may stop actions such as reset.
 - `/settings` opens a private settings message. Its first setting is a timezone menu: pick a region and a city, or type an IANA name or an offset such as `UTC+2`. Zones show their current UTC offset, and the default is UTC. Settings are stored per member, survive `/logout`, and do not need a ChastiSafe login.
 - `/lock progress` breaks days at midnight in the timezone from `/settings` instead of always using UTC, and names the zone in the report when it is not UTC. `days` counts local days too.
 
@@ -22,6 +25,7 @@ Notable changes to Locksmith, newest first.
 
 ### Changed
 
+- Keyholders can create and manage templates in Discord with `/template` instead of using chastisafe.com. The website still works. Template commands need the keyholder's own `/login`, because templates belong to their ChastiSafe account.
 - Draws now mean ChastiSafe picks. Red, sticky, freeze, arctic, and stun consume a pick; green, yellow, double, reset, dice, pink, and go again do not. The draw board's used counter follows that rule, and `/lock progress` counts picks used and stun losses.
 - The documentation command is now `/help`. `/about` and `/help` are the two documentation commands. The old help guide is gone; the full command reference lives on `/help`, and `/about` carries the install and repository links. The private login reply still includes the short command guide.
 - The `/lock progress` remaining-time estimate now projects reds from the remaining yellows. It estimates the yellow share of the red/yellow pool, averages the known yellow red effects, and adds that projection to the consuming cards. Random yellows use the known average.

@@ -43,6 +43,10 @@ introduction, the user-install button, and a link to this repository.
 | `/lock open [ref]` | Opens a ready lock and reveals the device code; the reply is private in servers and a normal message in DMs |
 | `/lock checkin [ref] [public]` | Records a required check-in on demand; `ref` suggests locks that need one |
 | `/lock share ref:<template>` | Keyholders: posts a lock template with Load with Locksmith, Simulation (card locks), and Open in ChastiSafe buttons; `ref` suggests your own templates |
+| `/template create` | Keyholders: opens a private form to create a ChastiSafe template, with sections for basics, loading rules, cards or timer, check-ins, purposes, resets, hygiene, and extras |
+| `/template view ref:<template>` | Keyholders: shows the lockee view and the private keyholder settings of one of your templates |
+| `/template edit ref:<template>` | Keyholders: opens the same form prefilled; changes apply to future loads, not running locks |
+| `/template delete ref:<template>` | Keyholders: deletes a template after a typed confirmation |
 | `/lock notify [enabled]` | Turns draw and check-in reminders on (default) or off for locks loaded in the ChastiSafe app; locks loaded with `/lock load` are watched automatically, and a missing watch is restored on startup |
 | `/lock log [full] [ref] [public]` | The last draws (at least 10, condensed into icons), the full log, a chosen lock, or a public reply; `ref` suggests active and previous locks |
 | `/lock deck [ref] [public]` | Shows the known deck composition as a grid of icons: revealed cards show their faces, and cards still in a hidden deck show their backs; `ref` suggests active card locks |
@@ -60,17 +64,54 @@ introduction, the user-install button, and a link to this repository.
 | `/about` | Posts a short introduction for new members, with install, docs, ChastiSafe, and repository buttons |
 
 Every `ref` option autocompletes. `/lock checkin` lists your locks that need a
-check-in, `/lock open` lists ready locks, `/lock share` lists your own templates,
-and `/lock log` lists active and previous locks. Typing a name or ID still
-works.
+check-in, `/lock open` lists ready locks, `/template edit`, `/template view`, and
+`/template delete` list your own templates, `/lock share` lists templates that
+can be shared, and `/lock log` lists active and previous locks. Typing a name or
+ID still works.
 
 `/login` uses a Discord modal: the code is entered in a private form, the reply
 is ephemeral, and the value is never echoed. Discord does not offer masked
 password inputs in modals, so this is the closest equivalent.
 
+## Creating and managing templates
+
+Keyholders can create and edit templates on chastisafe.com or in Discord. The
+Discord form needs the keyholder's own `/login`, because a template belongs to
+their ChastiSafe account, not to a lockee's. Run it in a server channel or a DM
+with Locksmith; a group DM cannot keep the private reply private.
+
+`/template create` opens a private form. Set the name and type first, then use
+the section buttons:
+
+- **Basics**: name, description, status, and an optional passcode.
+- **Loading**: whether cards or the timer start visible, whether the lock starts
+  frozen, contact-before-loading, double-locking, and lockee updates.
+- **Cards**: one range per card in the deck editor. **Card rules** sets greens
+  needed, the draw interval, and cumulative picks.
+- **Timer**: the minimum and maximum timer.
+- **Check-ins**: period, tolerance, first check-in, and a missed penalty.
+- **Purposes**: the lock purposes a lockee may choose.
+- **Resets** and **Hygiene**: auto resets and hygienic unlocks.
+- **Extras**: trust time, fake locks, task roller, and a missed task penalty.
+
+Nothing is sent to ChastiSafe until **Review & create** is confirmed. A draft is
+held in memory only and expires after 30 minutes.
+
+`/template view ref:<template>` shows two groups: **lockee view** contains
+exactly what a share post shows, and **keyholder only** contains the private
+settings, including the passcode, visibility, penalties, hygiene, and fake
+locks. The view also offers **Share**, **Edit**, **Delete**, and **Open in
+ChastiSafe**.
+
+`/template edit ref:<template>` opens the same form prefilled. Changes affect
+future loads only; a running lock is not changed. `/template delete` asks for a
+typed `YES DELETE` confirmation. Deleting a template can stop updates for
+lockees using it, and actions such as reset may stop working.
+
 ## Loading and sharing locks
 
-Keyholders create and edit lock templates on chastisafe.com, then share one with
+To share a template from Discord, run `/template create` or edit an existing
+one, then press **Share** in its keyholder view. You can also use
 `/lock share ref:<template>`. The post includes the lock name, type, cards or
 timer, check-ins, allowed purposes, and a note when a passcode is required. It
 has two buttons:

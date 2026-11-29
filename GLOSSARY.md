@@ -41,8 +41,20 @@ _Avoid_: Other keyholder, remote keyholder
 
 **Template**:
 A lock definition on chastisafe.com that can be shared by link. Viewing one is
-public to anyone with the link.
+public to anyone with the link. Locksmith can create, edit, view, and delete a
+keyholder's own templates.
 _Avoid_: Lock, preset
+
+**Template draft**:
+The unsaved form state behind `/template create` or `/template edit`. It lives
+in memory only, expires after 30 minutes, and is never persisted.
+_Avoid_: Session, form
+
+**Keyholder view**:
+The private `/template view` reply. It shows what lockees see plus the private
+settings, such as status, passcode, penalties, hygiene, and fake locks. It is
+never a share post.
+_Avoid_: Preview, share
 
 **Lock**:
 A loaded instance of a template on one member's ChastiSafe account.
