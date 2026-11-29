@@ -12,6 +12,9 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+	// Embed the IANA database so time.LoadLocation works in a build without
+	// system zoneinfo, such as a bare container or a test binary.
+	_ "time/tzdata"
 
 	"locksmith/internal/analytics"
 	"locksmith/internal/bot"

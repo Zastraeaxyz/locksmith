@@ -2,6 +2,13 @@
 
 Notable changes to Locksmith, newest first.
 
+## 2026-11-29
+
+### Added
+
+- `/settings` opens a private settings message. Its first setting is a timezone menu: pick a region and a city, or type an IANA name or an offset such as `UTC+2`. Zones show their current UTC offset, and the default is UTC. Settings are stored per member, survive `/logout`, and do not need a ChastiSafe login.
+- `/lock progress` breaks days at midnight in the timezone from `/settings` instead of always using UTC, and names the zone in the report when it is not UTC. `days` counts local days too.
+
 ## 2026-11-27
 
 ### Added

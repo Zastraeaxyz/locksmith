@@ -54,7 +54,7 @@ func TestProgressExactVisibleReconstruction(t *testing.T) {
 		{Timestamp: progressTime(27, 10), EventType: 6, Card: "f", Actor: 2},
 	}
 	infos := make([]progressEventInfo, len(events))
-	ends, starts := progressStates(lock, events, infos, nil, now)
+	ends, starts := progressStates(lock, events, infos, nil, now, time.UTC)
 
 	for key, want := range map[string]struct {
 		total   int
@@ -105,7 +105,7 @@ func TestProgressHiddenDoubleUsesObservationCounts(t *testing.T) {
 		progressObservation(progressTime(27, 10), 227, "grd"),
 	}
 	infos := make([]progressEventInfo, len(events))
-	ends, _ := progressStates(lock, events, infos, observations, now)
+	ends, _ := progressStates(lock, events, infos, observations, now, time.UTC)
 
 	if !infos[1].hasDouble || !infos[1].exact {
 		t.Fatalf("double info = %+v, want an exact anchor", infos[1])
@@ -142,7 +142,7 @@ func TestProgressHiddenWithoutObservationsIsUnknown(t *testing.T) {
 		{Timestamp: progressTime(27, 10), EventType: 6, Card: "d", Actor: 2},
 	}
 	infos := make([]progressEventInfo, len(events))
-	ends, _ := progressStates(lock, events, infos, nil, now)
+	ends, _ := progressStates(lock, events, infos, nil, now, time.UTC)
 	if !infos[1].hasDouble || infos[1].exact {
 		t.Fatalf("double info = %+v, want unknown", infos[1])
 	}
@@ -232,7 +232,7 @@ func TestProgressDaysGroupByUTCDay(t *testing.T) {
 		{Timestamp: cs.Time{Time: time.Date(2026, 11, 27, 0, 1, 0, 0, time.UTC)}, EventType: 6, Card: "r"},
 	}
 	infos := make([]progressEventInfo, len(events))
-	days := progressDays(events, infos, map[string]progressDeckState{}, map[string]progressDeckState{}, now, 0)
+	days := progressDays(events, infos, map[string]progressDeckState{}, map[string]progressDeckState{}, now, time.UTC, 0)
 	if len(days) != 2 {
 		t.Fatalf("days = %d, want 2", len(days))
 	}
@@ -242,7 +242,7 @@ func TestProgressDaysGroupByUTCDay(t *testing.T) {
 	if days[1].key != "2026-11-26" {
 		t.Errorf("second day = %+v", days[1])
 	}
-	limited := progressDays(events, infos, map[string]progressDeckState{}, map[string]progressDeckState{}, now, 1)
+	limited := progressDays(events, infos, map[string]progressDeckState{}, map[string]progressDeckState{}, now, time.UTC, 1)
 	if len(limited) != 1 || limited[0].key != "2026-11-27" {
 		t.Errorf("limited days = %+v", limited)
 	}
@@ -331,7 +331,7 @@ func TestBuildProgressReport(t *testing.T) {
 		progressObservation(progressTime(26, 11), 227, "grd"),
 		progressObservation(progressTime(27, 11), 226, "grdr"),
 	}
-	report := buildProgressReport(&progressTarget{running: lock}, progressNewestFirst(events), observations, false, 0, now, "")
+	report := buildProgressReport(&progressTarget{running: lock}, progressNewestFirst(events), observations, false, 0, now, time.UTC, "")
 	for _, want := range []string{
 		"**Progress**",
 		"What's left",
@@ -356,7 +356,7 @@ func TestBuildProgressReportPreviousDoubleIsUnknown(t *testing.T) {
 		{Timestamp: progressTime(25, 10), EventType: 39},
 		{Timestamp: progressTime(25, 11), EventType: 6, Card: "d", Actor: 2},
 	}
-	report := buildProgressReport(&progressTarget{previous: recent}, progressNewestFirst(events), nil, false, 0, now, "")
+	report := buildProgressReport(&progressTarget{previous: recent}, progressNewestFirst(events), nil, false, 0, now, time.UTC, "")
 	if !strings.Contains(report, "counts around this draw were not stored") {
 		t.Errorf("previous double was not marked unknown:\n%s", report)
 	}
@@ -372,7 +372,7 @@ func TestProgressResetWithoutFollowingDraws(t *testing.T) {
 		{Timestamp: progressTime(26, 10), EventType: 9},
 	}
 	infos := make([]progressEventInfo, len(events))
-	ends, _ := progressStates(lock, events, infos, nil, now)
+	ends, _ := progressStates(lock, events, infos, nil, now, time.UTC)
 	if day1 := ends["2026-11-25"]; !day1.totalExact || day1.total != 2 {
 		t.Fatalf("day before reset = %+v, want 2 exact cards", day1)
 	}
@@ -454,7 +454,7 @@ func TestProgressRealDoubleSession(t *testing.T) {
 		progressObservation(cs.Time{Time: time.Date(2026, 11, 28, 0, 6, 12, 0, time.UTC)}, 179, ""),
 	}
 	infos := make([]progressEventInfo, len(events))
-	ends, _ := progressStates(lock, events, infos, observations, now)
+	ends, _ := progressStates(lock, events, infos, observations, now, time.UTC)
 
 	info := infos[17]
 	if !info.hasDouble || !info.exact {
@@ -657,5 +657,49 @@ func TestProgressCannotFinishWhenGreensExceedDeck(t *testing.T) {
 	text := progressForecastText(lock, state, nil, nil, nil, time.Now())
 	if strings.Contains(text, "Estimate remaining time") || strings.Contains(text, "not reachable") {
 		t.Fatalf("impossible forecast should omit the time line: %q", text)
+	}
+}
+
+func TestProgressDaysUseMemberZone(t *testing.T) {
+	tokyo, err := time.LoadLocation("Asia/Tokyo")
+	if err != nil {
+		t.Fatalf("LoadLocation: %v", err)
+	}
+	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+	events := []cs.LogEntry{
+		{Timestamp: cs.Time{Time: time.Date(2026, 11, 26, 23, 30, 0, 0, time.UTC)}, EventType: 6, Card: "g"},
+		{Timestamp: cs.Time{Time: time.Date(2026, 11, 27, 0, 30, 0, 0, time.UTC)}, EventType: 6, Card: "r"},
+	}
+	infos := make([]progressEventInfo, len(events))
+	empty := func() map[string]progressDeckState { return map[string]progressDeckState{} }
+
+	utcDays := progressDays(events, infos, empty(), empty(), now, time.UTC, 0)
+	if len(utcDays) != 2 {
+		t.Fatalf("UTC days = %d, want 2", len(utcDays))
+	}
+
+	// 23:30 UTC is already the next morning in Tokyo, so both draws share a day.
+	tokyoDays := progressDays(events, infos, empty(), empty(), now, tokyo, 0)
+	if len(tokyoDays) != 1 {
+		t.Fatalf("Tokyo days = %d, want 1", len(tokyoDays))
+	}
+	if tokyoDays[0].key != "2026-11-27" {
+		t.Errorf("Tokyo day key = %q, want 2026-11-27", tokyoDays[0].key)
+	}
+	if !tokyoDays[0].isToday {
+		t.Error("Tokyo day is not marked as today")
+	}
+
+	// The days window follows the member's calendar too.
+	limited := progressDays(events, infos, empty(), empty(), now, tokyo, 1)
+	if len(limited) != 1 || limited[0].key != "2026-11-27" {
+		t.Fatalf("limited Tokyo days = %+v", limited)
+	}
+
+	if progressZoneNote(time.UTC) != "" {
+		t.Errorf("UTC note = %q, want empty", progressZoneNote(time.UTC))
+	}
+	if note := progressZoneNote(tokyo); !strings.Contains(note, "Asia/Tokyo") {
+		t.Errorf("Tokyo note = %q", note)
 	}
 }

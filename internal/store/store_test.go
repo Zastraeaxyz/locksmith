@@ -676,6 +676,41 @@ func TestNotificationMessageRoundTrip(t *testing.T) {
 	}
 }
 
+func TestTimezoneRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	got, err := st.Timezone(ctx, "user-1")
+	if err != nil {
+		t.Fatalf("Timezone before set: %v", err)
+	}
+	if got != "" {
+		t.Fatalf("Timezone before set = %q, want empty", got)
+	}
+
+	if err := st.SetTimezone(ctx, "user-1", "Europe/Berlin"); err != nil {
+		t.Fatalf("SetTimezone: %v", err)
+	}
+	got, err = st.Timezone(ctx, "user-1")
+	if err != nil {
+		t.Fatalf("Timezone: %v", err)
+	}
+	if got != "Europe/Berlin" {
+		t.Fatalf("Timezone = %q", got)
+	}
+
+	if err := st.SetTimezone(ctx, "user-1", "UTC"); err != nil {
+		t.Fatalf("SetTimezone update: %v", err)
+	}
+	got, err = st.Timezone(ctx, "user-1")
+	if err != nil {
+		t.Fatalf("Timezone after update: %v", err)
+	}
+	if got != "UTC" {
+		t.Fatalf("Timezone after update = %q", got)
+	}
+}
+
 func TestLockObservationRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	st := openTestStore(t)

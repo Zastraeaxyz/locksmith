@@ -13,7 +13,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 9
+const schemaVersion = 10
 
 // Store is the SQLite-backed persistence layer.
 type Store struct {
@@ -339,6 +339,18 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	if version < 9 {
 		if _, err := tx.ExecContext(ctx,
 			`ALTER TABLE lock_observations ADD COLUMN picks_only INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+	}
+
+	if version < 10 {
+		if _, err := tx.ExecContext(ctx, `
+			CREATE TABLE IF NOT EXISTS user_preferences (
+				discord_user_id TEXT PRIMARY KEY,
+				timezone        TEXT NOT NULL DEFAULT '',
+				created_at      INTEGER NOT NULL DEFAULT (unixepoch()),
+				updated_at      INTEGER NOT NULL DEFAULT (unixepoch())
+			)`); err != nil {
 			return err
 		}
 	}
@@ -950,4 +962,36 @@ func (s *Store) UserByHandle(ctx context.Context, handle string) (string, bool, 
 		return "", false, err
 	}
 	return id, true, nil
+}
+
+// Timezone returns the IANA zone a member chose for report day boundaries, or
+// "" when none is set. An empty zone means UTC.
+func (s *Store) Timezone(ctx context.Context, discordUserID string) (string, error) {
+	if s == nil || s.db == nil {
+		return "", nil
+	}
+	var zone string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT timezone FROM user_preferences WHERE discord_user_id = ?`,
+		discordUserID).Scan(&zone)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return zone, nil
+}
+
+// SetTimezone stores a member's IANA zone. An empty zone clears the choice.
+func (s *Store) SetTimezone(ctx context.Context, discordUserID, zone string) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO user_preferences (discord_user_id, timezone, updated_at)
+		VALUES (?, ?, unixepoch())
+		ON CONFLICT(discord_user_id) DO UPDATE SET
+			timezone = excluded.timezone,
+			updated_at = unixepoch()`,
+		discordUserID, zone,
+	)
+	return err
 }

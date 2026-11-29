@@ -102,12 +102,14 @@ func (f *Feature) Register(b *bot.Bot) {
 	b.AddCommand(profileCommand(), f.handleProfileCommand)
 	b.AddCommand(rulesCommand(), f.handleRulesCommand)
 	b.AddCommand(kinksCommand(), f.handleKinksCommand)
+	b.AddCommand(settingsCommand(), f.handleSettingsCommand)
 	b.AddModal(modalNamespace, f.handleLoginModal)
 	b.AddModal(loadNamespace, f.handleLoadModal)
 	b.AddModal(resetNamespace, f.handleResetModal)
 	b.AddModal(store.DocumentProfile, f.handleProfileModal)
 	b.AddModal(store.DocumentRules, f.handleRulesModal)
 	b.AddModal(store.DocumentKinks, f.handleKinksModal)
+	b.AddModal(settingsNamespace, f.handleSettingsModal)
 	b.AddComponent(drawNamespace, f.handleDrawComponent)
 	b.AddComponent(drawBoardNamespace, f.handleDrawBoardComponent)
 	b.AddComponent(checkinNamespace, f.handleCheckinComponent)
@@ -117,6 +119,7 @@ func (f *Feature) Register(b *bot.Bot) {
 	b.AddComponent(shareNamespace, f.handleShareComponent)
 	b.AddComponent(loadNamespace, f.handleLoadComponent)
 	b.AddComponent(simulationNamespace, f.handleSimulationComponent)
+	b.AddComponent(settingsNamespace, f.handleSettingsComponent)
 	b.AddAutocomplete("lock", f.handleLockAutocomplete)
 }
 

@@ -92,7 +92,7 @@ type progressEventInfo struct {
 	clampedRemove bool
 }
 
-// progressDay is one UTC day of the report.
+// progressDay is one calendar day of the report, in the member's zone.
 type progressDay struct {
 	key      string
 	events   []cs.LogEntry
@@ -120,6 +120,9 @@ func (f *Feature) handleLockProgress(ctx context.Context, s *discordgo.Session, 
 	if days > progressDayLimit {
 		days = progressDayLimit
 	}
+	// Day boundaries follow the member's chosen zone. This is a store read, so
+	// it works before the ChastiSafe call below.
+	loc := f.userLocation(ctx, userID)
 
 	if err := bot.Defer(s, i, !public); err != nil {
 		return err
@@ -164,7 +167,7 @@ func (f *Feature) handleLockProgress(ctx context.Context, s *discordgo.Session, 
 		return bot.EditChunks(s, i, header+"\n\nI could not load the log for that lock.", !public)
 	}
 
-	report := buildProgressReport(target, entries, observations, truncated, days, now, note)
+	report := buildProgressReport(target, entries, observations, truncated, days, now, loc, note)
 	return bot.EditChunks(s, i, report, !public)
 }
 
@@ -247,20 +250,24 @@ func (f *Feature) fetchProgressLog(ctx context.Context, client *cs.Client, lockI
 	return entries, true, nil
 }
 
-// buildProgressReport turns the log into the text reply.
-func buildProgressReport(target *progressTarget, entries []cs.LogEntry, observations []store.LockObservation, truncated bool, days int, now time.Time, note string) string {
+// buildProgressReport turns the log into the text reply. loc decides where each
+// day starts.
+func buildProgressReport(target *progressTarget, entries []cs.LogEntry, observations []store.LockObservation, truncated bool, days int, now time.Time, loc *time.Location, note string) string {
 	header := progressHeader(target, now)
 	chronological := progressChronological(entries)
 	infos := make([]progressEventInfo, len(chronological))
 	ends := make(map[string]progressDeckState)
 	starts := make(map[string]progressDeckState)
 	if target.running != nil {
-		ends, starts = progressStates(target.running, chronological, infos, observations, now)
+		ends, starts = progressStates(target.running, chronological, infos, observations, now, loc)
 	}
-	dayList := progressDays(chronological, infos, ends, starts, now, days)
+	dayList := progressDays(chronological, infos, ends, starts, now, loc, days)
 
 	var sections []string
 	sections = append(sections, header)
+	if zone := progressZoneNote(loc); zone != "" {
+		sections = append(sections, zone)
+	}
 	if note != "" {
 		sections = append(sections, note)
 	}
@@ -268,7 +275,7 @@ func buildProgressReport(target *progressTarget, entries []cs.LogEntry, observat
 		sections = append(sections, "No log entries for this lock.")
 	}
 	if target.running != nil {
-		nowState, ok := ends[progressDayKey(now)]
+		nowState, ok := ends[progressDayKey(now, loc)]
 		sections = append(sections, progressNowText(target.running, nowState, ok, chronological, observations, infos, now))
 		sections = append(sections, progressTotalsText(target.running, chronological))
 	}
@@ -280,6 +287,14 @@ func buildProgressReport(target *progressTarget, entries []cs.LogEntry, observat
 			"The log was truncated at the newest %d entries, so older days are missing.", progressLogLimit))
 	}
 	return strings.Join(nonEmptyStrings(sections), "\n\n")
+}
+
+// progressZoneNote names the zone day boundaries use, unless it is UTC.
+func progressZoneNote(loc *time.Location) string {
+	if loc == nil || loc.String() == "UTC" {
+		return ""
+	}
+	return fmt.Sprintf("Days in **%s**.", loc.String())
 }
 
 // progressChronological reverses a newest-first log into draw order.
@@ -484,16 +499,19 @@ func progressGreenTally(state progressDeckState) string {
 	return fmt.Sprintf("%s %d/%d", cardEmojiMarkup(cs.CardGreen), progress, goal)
 }
 
-// progressDays groups events by UTC day, newest first, and attaches the state
-// at the start and end of each day.
-func progressDays(events []cs.LogEntry, infos []progressEventInfo, ends, starts map[string]progressDeckState, now time.Time, limit int) []progressDay {
+// progressDays groups events by day in loc, newest first, and attaches the
+// state at the start and end of each day.
+func progressDays(events []cs.LogEntry, infos []progressEventInfo, ends, starts map[string]progressDeckState, now time.Time, loc *time.Location, limit int) []progressDay {
+	if loc == nil {
+		loc = time.UTC
+	}
 	type bucket struct {
 		keys   []string
 		events map[string][]int
 	}
 	b := bucket{events: make(map[string][]int)}
 	for idx, entry := range events {
-		key := progressDayKey(entry.Timestamp.Time)
+		key := progressDayKey(entry.Timestamp.Time, loc)
 		if _, ok := b.events[key]; !ok {
 			b.keys = append(b.keys, key)
 		}
@@ -501,9 +519,9 @@ func progressDays(events []cs.LogEntry, infos []progressEventInfo, ends, starts 
 	}
 	sort.SliceStable(b.keys, func(a, c int) bool { return b.keys[a] > b.keys[c] })
 
-	today := progressDayKey(now)
+	today := progressDayKey(now, loc)
 	if limit > 0 {
-		start := now.UTC().AddDate(0, 0, -(limit - 1)).Format(progressDayLayout)
+		start := now.In(loc).AddDate(0, 0, -(limit - 1)).Format(progressDayLayout)
 		kept := b.keys[:0]
 		for _, key := range b.keys {
 			if key >= start {

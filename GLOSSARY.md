@@ -12,6 +12,11 @@ A Discord user known to Locksmith, identified by Discord user ID. A member owns
 at most one credential, one subscription, and one document of each kind.
 _Avoid_: User, account, owner
 
+**Timezone**:
+The IANA zone a member chose in `/settings` to decide where `/lock progress`
+days start. A fixed UTC offset is also accepted. Unset means UTC.
+_Avoid_: Time zone, local time, clock
+
 **Role**:
 A member's relationship to one lock: lockee, keyholder, or both for a self lock.
 Every lock has exactly one lockee and one keyholder, and roles are never global.

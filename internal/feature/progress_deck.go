@@ -17,14 +17,14 @@ import (
 
 // progressStates builds the deck state at the start and end of every day with
 // events. Exact reconstruction is used when the live deck is visible.
-func progressStates(lock *cs.LoadedLock, events []cs.LogEntry, infos []progressEventInfo, observations []store.LockObservation, now time.Time) (map[string]progressDeckState, map[string]progressDeckState) {
+func progressStates(lock *cs.LoadedLock, events []cs.LogEntry, infos []progressEventInfo, observations []store.LockObservation, now time.Time, loc *time.Location) (map[string]progressDeckState, map[string]progressDeckState) {
 	ends := make(map[string]progressDeckState)
 	starts := make(map[string]progressDeckState)
 	segments := progressSegments(events)
 
 	if lock != nil && !lock.Hidden && lock.Deck != nil {
-		if progressExactStates(lock, events, segments, infos, ends, starts) {
-			key := progressDayKey(now)
+		if progressExactStates(lock, events, segments, infos, ends, starts, loc) {
+			key := progressDayKey(now, loc)
 			needed := progressGreensNeededAt(lock, events, now.Add(time.Second))
 			progress := progressGreensProgressAt(lock, events, now.Add(time.Second))
 			ends[key] = exactProgressState(lock.Deck, lock, needed, progress)
@@ -43,13 +43,13 @@ func progressStates(lock *cs.LoadedLock, events []cs.LogEntry, infos []progressE
 		starts = make(map[string]progressDeckState)
 	}
 
-	model := newProgressDeckModel(lock, events, observations, now)
+	model := newProgressDeckModel(lock, events, observations, now, loc)
 	model.infos = infos
 	model.buildDoubleAnchors()
 	model.buildDays(ends, starts)
 
 	if lock != nil && !lock.Hidden && lock.Deck != nil {
-		key := progressDayKey(now)
+		key := progressDayKey(now, loc)
 		needed := progressGreensNeededAt(lock, events, now.Add(time.Second))
 		progress := progressGreensProgressAt(lock, events, now.Add(time.Second))
 		ends[key] = exactProgressState(lock.Deck, lock, needed, progress)
@@ -67,11 +67,12 @@ type progressDeckModel struct {
 	events       []cs.LogEntry
 	observations []store.LockObservation
 	now          time.Time
+	loc          *time.Location
 	infos        []progressEventInfo
 	anchors      map[int]progressEventInfo
 }
 
-func newProgressDeckModel(lock *cs.LoadedLock, events []cs.LogEntry, observations []store.LockObservation, now time.Time) *progressDeckModel {
+func newProgressDeckModel(lock *cs.LoadedLock, events []cs.LogEntry, observations []store.LockObservation, now time.Time, loc *time.Location) *progressDeckModel {
 	sort.SliceStable(observations, func(a, b int) bool {
 		return observations[a].ObservedAt.Before(observations[b].ObservedAt)
 	})
@@ -80,6 +81,7 @@ func newProgressDeckModel(lock *cs.LoadedLock, events []cs.LogEntry, observation
 		events:       events,
 		observations: observations,
 		now:          now,
+		loc:          loc,
 		anchors:      make(map[int]progressEventInfo),
 	}
 }
@@ -88,13 +90,17 @@ func newProgressDeckModel(lock *cs.LoadedLock, events []cs.LogEntry, observation
 // the current day.
 func (m *progressDeckModel) buildDays(ends, starts map[string]progressDeckState) {
 	keys := make(map[string]bool, len(m.events)+1)
-	today := progressDayKey(m.now)
+	today := progressDayKey(m.now, m.loc)
 	keys[today] = true
 	for _, entry := range m.events {
-		keys[progressDayKey(entry.Timestamp.Time)] = true
+		keys[progressDayKey(entry.Timestamp.Time, m.loc)] = true
 	}
 	for key := range keys {
-		start, err := time.Parse(progressDayLayout, key)
+		loc := m.loc
+		if loc == nil {
+			loc = time.UTC
+		}
+		start, err := time.ParseInLocation(progressDayLayout, key, loc)
 		if err != nil {
 			continue
 		}
@@ -701,7 +707,7 @@ func progressRedYellowEstimate(lock *cs.LoadedLock, events []cs.LogEntry, at tim
 
 // progressExactStates walks the visible current deck backwards, then forwards
 // from the recovered original deck to record every day.
-func progressExactStates(lock *cs.LoadedLock, events []cs.LogEntry, segments []progressSegment, infos []progressEventInfo, ends, starts map[string]progressDeckState) bool {
+func progressExactStates(lock *cs.LoadedLock, events []cs.LogEntry, segments []progressSegment, infos []progressEventInfo, ends, starts map[string]progressDeckState, loc *time.Location) bool {
 	if len(segments) == 0 {
 		return true
 	}
@@ -724,7 +730,7 @@ func progressExactStates(lock *cs.LoadedLock, events []cs.LogEntry, segments []p
 	for _, seg := range segments {
 		segmentEnds := make(map[string]progressDeckState)
 		segmentStarts := make(map[string]progressDeckState)
-		end, ok := forwardProgressExact(lock, original.Clone(), events[seg.from:seg.to], infos, segmentEnds, segmentStarts, seg.from)
+		end, ok := forwardProgressExact(lock, original.Clone(), events[seg.from:seg.to], infos, segmentEnds, segmentStarts, seg.from, loc)
 		if !ok {
 			return false
 		}
@@ -778,12 +784,12 @@ func progressSegments(events []cs.LogEntry) []progressSegment {
 
 // forwardProgressExact applies a segment from a recovered original deck and
 // records each day's opening and closing state.
-func forwardProgressExact(lock *cs.LoadedLock, start cs.Deck, events []cs.LogEntry, infos []progressEventInfo, ends, starts map[string]progressDeckState, base int) (cs.Deck, bool) {
+func forwardProgressExact(lock *cs.LoadedLock, start cs.Deck, events []cs.LogEntry, infos []progressEventInfo, ends, starts map[string]progressDeckState, base int, loc *time.Location) (cs.Deck, bool) {
 	deck := start.Clone()
 	greensDrawn, greensPutBack := 0, 0
 	currentDay := ""
 	for idx, entry := range events {
-		day := progressDayKey(entry.Timestamp.Time)
+		day := progressDayKey(entry.Timestamp.Time, loc)
 		if day != currentDay {
 			if _, ok := starts[day]; !ok {
 				needed := progressGreensNeeded(lock, greensDrawn, greensPutBack)
@@ -806,7 +812,7 @@ func forwardProgressExact(lock *cs.LoadedLock, start cs.Deck, events []cs.LogEnt
 				greensPutBack += progressEditAmount(entry)
 			}
 		}
-		if progressDayEnd(events, idx, len(events)) {
+		if progressDayEnd(events, idx, len(events), loc) {
 			needed := progressGreensNeeded(lock, greensDrawn, greensPutBack)
 			ends[day] = exactProgressState(deck, lock, needed, greensDrawn-greensPutBack)
 		}
@@ -814,11 +820,11 @@ func forwardProgressExact(lock *cs.LoadedLock, start cs.Deck, events []cs.LogEnt
 	return deck, true
 }
 
-func progressDayEnd(events []cs.LogEntry, idx, end int) bool {
+func progressDayEnd(events []cs.LogEntry, idx, end int, loc *time.Location) bool {
 	if idx+1 >= end {
 		return true
 	}
-	return progressDayKey(events[idx].Timestamp.Time) != progressDayKey(events[idx+1].Timestamp.Time)
+	return progressDayKey(events[idx].Timestamp.Time, loc) != progressDayKey(events[idx+1].Timestamp.Time, loc)
 }
 
 // reverseProgressSegment undoes a segment from its end to its start.
@@ -1206,8 +1212,11 @@ func yellowRedAmount(card cs.Card) int {
 	return delta
 }
 
-func progressDayKey(t time.Time) string {
-	return t.UTC().Format(progressDayLayout)
+func progressDayKey(t time.Time, loc *time.Location) string {
+	if loc == nil {
+		loc = time.UTC
+	}
+	return t.In(loc).Format(progressDayLayout)
 }
 
 func clampInt(value, low, high int) int {
