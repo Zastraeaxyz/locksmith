@@ -1,0 +1,196 @@
+[
+  {
+    "method": "POST",
+    "path": "/api/v9/interactions/1000000000000000000/interaction-token/callback",
+    "body": {
+      "type": 5,
+      "data": {
+        "tts": false,
+        "content": "",
+        "components": null,
+        "embeds": null,
+        "flags": 64
+      }
+    }
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v9/webhooks/1574588415783997481/interaction-token/messages/@original",
+    "body": {
+      "components": [
+        {
+          "components": [
+            {
+              "label": "Basics",
+              "style": 2,
+              "disabled": false,
+              "custom_id": "template:section:template-session:basic",
+              "type": 2
+            },
+            {
+              "label": "Loading",
+              "style": 2,
+              "disabled": false,
+              "custom_id": "template:section:template-session:loading",
+              "type": 2
+            },
+            {
+              "label": "Check-ins",
+              "style": 2,
+              "disabled": false,
+              "custom_id": "template:section:template-session:checkins",
+              "type": 2
+            },
+            {
+              "label": "Resets",
+              "style": 2,
+              "disabled": false,
+              "custom_id": "template:section:template-session:resets",
+              "type": 2
+            },
+            {
+              "label": "Cards",
+              "style": 2,
+              "disabled": false,
+              "custom_id": "template:cards:template-session",
+              "type": 2
+            }
+          ],
+          "type": 1
+        },
+        {
+          "components": [
+            {
+              "label": "Card rules",
+              "style": 2,
+              "disabled": false,
+              "custom_id": "template:section:template-session:timing",
+              "type": 2
+            },
+            {
+              "label": "Hygiene",
+              "style": 2,
+              "disabled": false,
+              "custom_id": "template:section:template-session:hygiene",
+              "type": 2
+            },
+            {
+              "label": "Extras",
+              "style": 2,
+              "disabled": false,
+              "custom_id": "template:section:template-session:extras",
+              "type": 2
+            },
+            {
+              "label": "Review \u0026 save",
+              "style": 1,
+              "disabled": false,
+              "custom_id": "template:review:template-session",
+              "type": 2
+            },
+            {
+              "label": "Cancel",
+              "style": 4,
+              "disabled": false,
+              "custom_id": "template:cancel:template-session",
+              "type": 2
+            }
+          ],
+          "type": 1
+        },
+        {
+          "components": [
+            {
+              "custom_id": "template:purposes:template-session",
+              "placeholder": "Allowed lock purposes",
+              "min_values": 0,
+              "max_values": 6,
+              "options": [
+                {
+                  "label": "Chastity",
+                  "value": "CHASTITY",
+                  "description": "",
+                  "default": true
+                },
+                {
+                  "label": "Test",
+                  "value": "TEST",
+                  "description": "",
+                  "default": true
+                },
+                {
+                  "label": "Bondage",
+                  "value": "BONDAGE",
+                  "description": "",
+                  "default": false
+                },
+                {
+                  "label": "Task",
+                  "value": "TASK",
+                  "description": "",
+                  "default": false
+                },
+                {
+                  "label": "Loyalty",
+                  "value": "LOYALTY",
+                  "description": "",
+                  "default": false
+                },
+                {
+                  "label": "Emergency",
+                  "value": "EMERGENCY",
+                  "description": "",
+                  "default": false
+                }
+              ],
+              "disabled": false,
+              "type": 3
+            }
+          ],
+          "type": 1
+        }
+      ],
+      "embeds": [
+        {
+          "title": "Edit: Progressive 2",
+          "description": "Changes are sent only when you press **Review \u0026 save**.",
+          "color": 5793266,
+          "fields": [
+            {
+              "name": "Basics",
+              "value": "Name: **Progressive 2**\nType: Card lock\nStatus: ENABLED\nPasscode: set\nDescription: A progressive card lock with a mix of greens, reds, and a freeze."
+            },
+            {
+              "name": "Loading",
+              "value": "Visible at load\nStart frozen: Not frozen\nContact keyholder: no\nBlock double-locking: no\nLockee updates: yes"
+            },
+            {
+              "name": "Cards",
+              "value": "Cards: green 2-4, red 1-2, freeze 0-1, dice 1, pink 0-1\nGreens needed: 100\nDraw interval: every 1h\nCumulative picks: yes"
+            },
+            {
+              "name": "Check-ins",
+              "value": "Every 1h, tolerance 15m\nFirst check-in after 30m\nMissed check-in penalty: pillory"
+            },
+            {
+              "name": "Purposes",
+              "value": "TEST, CHASTITY"
+            },
+            {
+              "name": "Resets and hygiene",
+              "value": "Auto reset: 2 times every 7d\nHygiene: every 2d for 1h, first after 1d\nLate relock penalty: relock"
+            },
+            {
+              "name": "Extras",
+              "value": "Trust time: 1h\nFake locks: 1 to 2\nTask roller: `roller-1`\nMissed task penalty: corner"
+            }
+          ]
+        }
+      ],
+      "allowed_mentions": {
+        "parse": [],
+        "replied_user": false
+      }
+    }
+  }
+]

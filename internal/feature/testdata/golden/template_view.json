@@ -1,0 +1,89 @@
+[
+  {
+    "method": "POST",
+    "path": "/api/v9/interactions/1000000000000000000/interaction-token/callback",
+    "body": {
+      "type": 5,
+      "data": {
+        "tts": false,
+        "content": "",
+        "components": null,
+        "embeds": null,
+        "flags": 64
+      }
+    }
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v9/webhooks/1574588415783997481/interaction-token/messages/@original",
+    "body": {
+      "components": [
+        {
+          "components": [
+            {
+              "label": "Share",
+              "style": 1,
+              "disabled": false,
+              "custom_id": "template:share:7bf633a9-a640-63b5-d7c3-de598f1353eb",
+              "type": 2
+            },
+            {
+              "label": "Edit",
+              "style": 2,
+              "disabled": false,
+              "custom_id": "template:edit:7bf633a9-a640-63b5-d7c3-de598f1353eb",
+              "type": 2
+            },
+            {
+              "label": "Delete",
+              "style": 4,
+              "disabled": false,
+              "custom_id": "template:delete:7bf633a9-a640-63b5-d7c3-de598f1353eb",
+              "type": 2
+            },
+            {
+              "label": "Open in ChastiSafe",
+              "style": 5,
+              "disabled": false,
+              "url": "https://chastisafe.test/#l/7bf633a9-a640-63b5-d7c3-de598f1353eb",
+              "type": 2
+            }
+          ],
+          "type": 1
+        }
+      ],
+      "embeds": [
+        {
+          "title": "Progressive 2 · lockee view",
+          "description": "Type: card\nCards: green 2-4, red 1-2, freeze 0-1, dice 1, pink 0-1\nGreens needed: 100\nDraws: every 1 hour\nCheck-ins: every 1 hour\nPurposes: TEST, CHASTITY\nPasscode: required, ask your keyholder for it\n\nA progressive card lock with a mix of greens, reds, and a freeze.\n",
+          "color": 5793266,
+          "footer": {
+            "text": "Template 7bf633a9-a640-63b5-d7c3-de598f1353eb · card lock · 1 loaded"
+          }
+        },
+        {
+          "title": "Keyholder only",
+          "color": 10181046,
+          "fields": [
+            {
+              "name": "Loading and access",
+              "value": "Status: ENABLED\nVisible at load: visible\nStart frozen: not frozen\nContact keyholder: no\nBlock double-locking: no\nLockee updates: yes\nPasscode: `letmein`"
+            },
+            {
+              "name": "Schedule",
+              "value": "Cards: green 2-4, red 1-2, freeze 0-1, dice 1, pink 0-1\nGreens needed: 100\nDraw interval: every 1h\nCumulative picks: yes\nDice: 2 d6\nCheck-ins: every 1h, tolerance 15m, first 30m\nMissed check-in penalty: pillory\nAuto reset: 2 times every 7d\nHygiene: every 2d for 1h, first 1d\nLate relock penalty: relock"
+            },
+            {
+              "name": "Extras",
+              "value": "Trust time: 1h\nFake locks: 1 to 2\nTask roller: `roller-1`\nMissed task penalty: corner\nPink script: set\nBackground: back.jpg"
+            }
+          ]
+        }
+      ],
+      "allowed_mentions": {
+        "parse": [],
+        "replied_user": false
+      }
+    }
+  }
+]

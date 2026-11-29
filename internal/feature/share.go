@@ -53,10 +53,16 @@ func (f *Feature) handleLockShare(ctx context.Context, s *discordgo.Session, i *
 		return bot.Edit(s, i, err.Error())
 	}
 
+	return f.respondShareTemplate(s, i, template, userID, interactionName(i))
+}
+
+// respondShareTemplate renders the public share post for a template. Callers
+// resolve and authorise the template first.
+func (f *Feature) respondShareTemplate(s *discordgo.Session, i *discordgo.InteractionCreate, template *cs.Template, userID, sharer string) error {
 	f.track("share success")
 	f.log.Info("lock shared", "user_id", userID, "template_id", template.ID.String())
 	return bot.EditMessageAllowed(s, i, "",
-		[]*discordgo.MessageEmbed{shareEmbed(template, f.baseURL, interactionName(i))},
+		[]*discordgo.MessageEmbed{shareEmbed(template, f.baseURL, sharer)},
 		shareButtons(template, f.baseURL),
 		noMentions(),
 	)

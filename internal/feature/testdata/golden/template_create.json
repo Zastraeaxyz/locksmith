@@ -1,0 +1,90 @@
+[
+  {
+    "method": "POST",
+    "path": "/api/v9/interactions/1000000000000000000/interaction-token/callback",
+    "body": {
+      "type": 9,
+      "data": {
+        "tts": false,
+        "content": "",
+        "components": [
+          {
+            "components": [
+              {
+                "custom_id": "name",
+                "label": "Lock name",
+                "style": 1,
+                "placeholder": "A name only you and your lockees see",
+                "required": true,
+                "max_length": 100,
+                "type": 4
+              }
+            ],
+            "type": 1
+          },
+          {
+            "components": [
+              {
+                "custom_id": "kind",
+                "label": "Lock type",
+                "style": 1,
+                "placeholder": "card or timer",
+                "value": "card",
+                "required": true,
+                "max_length": 12,
+                "type": 4
+              }
+            ],
+            "type": 1
+          },
+          {
+            "components": [
+              {
+                "custom_id": "description",
+                "label": "Description",
+                "style": 2,
+                "placeholder": "Shown to lockees on the share post",
+                "required": false,
+                "max_length": 4000,
+                "type": 4
+              }
+            ],
+            "type": 1
+          },
+          {
+            "components": [
+              {
+                "custom_id": "status",
+                "label": "Lock status",
+                "style": 1,
+                "placeholder": "enabled or disabled",
+                "value": "ENABLED",
+                "required": true,
+                "max_length": 12,
+                "type": 4
+              }
+            ],
+            "type": 1
+          },
+          {
+            "components": [
+              {
+                "custom_id": "passcode",
+                "label": "Passcode",
+                "style": 1,
+                "placeholder": "Optional. Lockees must ask you for it",
+                "required": false,
+                "max_length": 100,
+                "type": 4
+              }
+            ],
+            "type": 1
+          }
+        ],
+        "embeds": null,
+        "custom_id": "template:basic:template-session",
+        "title": "Lock basics"
+      }
+    }
+  }
+]

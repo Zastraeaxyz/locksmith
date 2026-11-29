@@ -53,6 +53,10 @@ type Feature struct {
 
 	sessionsMu sync.Mutex
 	sessions   map[string]*drawSession
+
+	templateMu       sync.Mutex
+	templateSessions map[string]*templateSession
+	newID            func() string
 }
 
 // New builds the feature.
@@ -70,18 +74,20 @@ func New(opts Options) *Feature {
 		opts.NotifyInterval = 30 * time.Second
 	}
 	return &Feature{
-		accounts:       newAccounts(opts.Store, opts.Box, opts.BaseURL, opts.UserAgent, opts.Logger, opts.Now),
-		store:          opts.Store,
-		baseURL:        strings.TrimSpace(opts.BaseURL),
-		log:            opts.Logger,
-		now:            opts.Now,
-		notifyInterval: opts.NotifyInterval,
-		checkinLead:    opts.CheckinLead,
-		changelog:      opts.Changelog,
-		templateCache:  newTTLCache[[]cs.Template](autocompleteCacheTTL, opts.Now),
-		loadedCache:    newTTLCache[[]cs.LoadedLock](autocompleteCacheTTL, opts.Now),
-		recentCache:    newTTLCache[[]cs.RecentLock](autocompleteCacheTTL, opts.Now),
-		sessions:       make(map[string]*drawSession),
+		accounts:         newAccounts(opts.Store, opts.Box, opts.BaseURL, opts.UserAgent, opts.Logger, opts.Now),
+		store:            opts.Store,
+		baseURL:          strings.TrimSpace(opts.BaseURL),
+		log:              opts.Logger,
+		now:              opts.Now,
+		notifyInterval:   opts.NotifyInterval,
+		checkinLead:      opts.CheckinLead,
+		changelog:        opts.Changelog,
+		templateCache:    newTTLCache[[]cs.Template](autocompleteCacheTTL, opts.Now),
+		loadedCache:      newTTLCache[[]cs.LoadedLock](autocompleteCacheTTL, opts.Now),
+		recentCache:      newTTLCache[[]cs.RecentLock](autocompleteCacheTTL, opts.Now),
+		sessions:         make(map[string]*drawSession),
+		templateSessions: make(map[string]*templateSession),
+		newID:            newSessionID,
 	}
 }
 
@@ -95,6 +101,7 @@ func (f *Feature) Register(b *bot.Bot) {
 	b.AddCommand(loginCommand(), f.handleLoginCommand)
 	b.AddCommand(logoutCommand(), f.handleLogoutCommand)
 	b.AddCommand(lockCommand(), f.handleLockCommand)
+	b.AddCommand(templateCommand(), f.handleTemplateCommand)
 	b.AddCommand(historyCommand(), f.handleHistoryCommand)
 	b.AddCommand(changelogCommand(), f.handleChangelogCommand)
 	b.AddCommand(docsCommand(), f.handleDocsCommand)
@@ -110,6 +117,7 @@ func (f *Feature) Register(b *bot.Bot) {
 	b.AddModal(store.DocumentRules, f.handleRulesModal)
 	b.AddModal(store.DocumentKinks, f.handleKinksModal)
 	b.AddModal(settingsNamespace, f.handleSettingsModal)
+	b.AddModal(templateNamespace, f.handleTemplateModal)
 	b.AddComponent(drawNamespace, f.handleDrawComponent)
 	b.AddComponent(drawBoardNamespace, f.handleDrawBoardComponent)
 	b.AddComponent(checkinNamespace, f.handleCheckinComponent)
@@ -120,7 +128,9 @@ func (f *Feature) Register(b *bot.Bot) {
 	b.AddComponent(loadNamespace, f.handleLoadComponent)
 	b.AddComponent(simulationNamespace, f.handleSimulationComponent)
 	b.AddComponent(settingsNamespace, f.handleSettingsComponent)
+	b.AddComponent(templateNamespace, f.handleTemplateComponent)
 	b.AddAutocomplete("lock", f.handleLockAutocomplete)
+	b.AddAutocomplete("template", f.handleTemplateAutocomplete)
 }
 
 // forgetAutocomplete drops every cached autocomplete result for a member, so a
