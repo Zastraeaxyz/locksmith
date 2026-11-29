@@ -703,3 +703,96 @@ func TestProgressDaysUseMemberZone(t *testing.T) {
 		t.Errorf("Tokyo note = %q", note)
 	}
 }
+
+func TestProgressYellowProjectionVisible(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	lock := &cs.LoadedLock{Type: "card", Regularity: 60}
+	state := progressDeckState{
+		total:          6,
+		totalExact:     true,
+		redYellow:      5,
+		redYellowExact: true,
+		greens:         1,
+		greensExact:    true,
+		greensNeeded:   1,
+		cards:          cs.Deck{cs.CardRed: 3, cs.CardGreen: 1, cs.CardYellowP2: 2},
+	}
+	projected, ok := progressYellowProjection(lock, state, nil, now)
+	if !ok || projected != 4 {
+		t.Fatalf("yellow projection = %d/%t, want +4", projected, ok)
+	}
+	remaining, ok := progressMaxTime(lock, state, nil, nil, now)
+	if !ok || remaining != 7*time.Hour {
+		t.Fatalf("max time = %s/%t, want 7h including yellow reds", remaining, ok)
+	}
+
+	state.cards = cs.Deck{cs.CardRed: 5, cs.CardGreen: 1, cs.CardYellowM2: 2}
+	state.total = 8
+	state.redYellow = 7
+	projected, ok = progressYellowProjection(lock, state, nil, now)
+	if !ok || projected != -4 {
+		t.Fatalf("negative yellow projection = %d/%t, want -4", projected, ok)
+	}
+	remaining, ok = progressMaxTime(lock, state, nil, nil, now)
+	if !ok || remaining != 1*time.Hour {
+		t.Fatalf("max time = %s/%t, want 1h after red removal", remaining, ok)
+	}
+}
+
+func TestProgressYellowProjectionUnknownUsesKnownAverage(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	lock := &cs.LoadedLock{Type: "card", Regularity: 60}
+	state := progressDeckState{
+		total:          6,
+		totalExact:     true,
+		redYellow:      5,
+		redYellowExact: true,
+		greens:         1,
+		greensExact:    true,
+		greensNeeded:   1,
+		cards:          cs.Deck{cs.CardRed: 2, cs.CardGreen: 1, cs.CardYellowP2: 1, cs.CardYellowRN: 2},
+	}
+	projected, ok := progressYellowProjection(lock, state, nil, now)
+	if !ok || projected != 6 {
+		t.Fatalf("projection = %d/%t, want +6", projected, ok)
+	}
+}
+
+func TestProgressYellowProjectionHidden(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	lock := &cs.LoadedLock{Type: "card", Regularity: 60}
+	state := progressDeckState{
+		total:          10,
+		totalExact:     true,
+		redYellow:      5,
+		redYellowExact: true,
+		greensNeeded:   2,
+	}
+	events := []cs.LogEntry{
+		{Timestamp: cs.Time{Time: now.Add(-3 * time.Hour)}, EventType: 6, Card: "r"},
+		{Timestamp: cs.Time{Time: now.Add(-2 * time.Hour)}, EventType: 6, Card: "2"},
+		{Timestamp: cs.Time{Time: now.Add(-time.Hour)}, EventType: 6, Card: "1"},
+	}
+	projected, ok := progressYellowProjection(lock, state, events, now)
+	if !ok || projected != 5 {
+		t.Fatalf("hidden projection = %d/%t, want +5", projected, ok)
+	}
+}
+
+func TestProgressYellowProjectionWithoutKnownYellow(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	lock := &cs.LoadedLock{Type: "card", Regularity: 60}
+	state := progressDeckState{
+		total:          5,
+		totalExact:     true,
+		redYellow:      4,
+		redYellowExact: true,
+		greens:         1,
+		greensExact:    true,
+		greensNeeded:   1,
+		cards:          cs.Deck{cs.CardRed: 1, cs.CardGreen: 1, cs.CardYellowRN: 3},
+	}
+	if projected, ok := progressYellowProjection(lock, state, nil, now); !ok || projected != 0 {
+		t.Fatalf("projection without a known effect = %d/%t, want 0", projected, ok)
+	}
+}

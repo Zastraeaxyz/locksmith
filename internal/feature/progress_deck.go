@@ -481,8 +481,129 @@ func progressConsumingLeft(lock *cs.LoadedLock, state progressDeckState, events 
 	return clampInt(left, 0, state.total), true
 }
 
+// progressYellowProjection estimates the reds that remaining yellows will add
+// to the consuming pool. A visible deck uses its exact yellows; a hidden deck
+// estimates the yellow share of the red/yellow pool.
+func progressYellowProjection(lock *cs.LoadedLock, state progressDeckState, events []cs.LogEntry, now time.Time) (int, bool) {
+	if lock == nil || state.redYellowUnknown {
+		return 0, false
+	}
+	if state.cards != nil {
+		projected := 0
+		knownCount := 0
+		knownDelta := 0
+		unknownCount := 0
+		for card, count := range state.cards {
+			if !isYellowCard(card) || count <= 0 {
+				continue
+			}
+			if delta, known := yellowRedDelta(card); known {
+				knownCount += count
+				knownDelta += delta * count
+				projected += delta * count
+			} else {
+				unknownCount += count
+			}
+		}
+		if unknownCount > 0 {
+			avg, ok := 0.0, false
+			if knownCount > 0 {
+				avg = float64(knownDelta) / float64(knownCount)
+				ok = true
+			} else {
+				avg, ok = progressObservedYellowAverage(events, now)
+			}
+			if ok {
+				projected += int(math.Round(avg * float64(unknownCount)))
+			}
+		}
+		return projected, knownCount > 0 || unknownCount > 0
+	}
+
+	avg, ok := progressObservedYellowAverage(events, now)
+	if !ok {
+		return 0, false
+	}
+	left, ok := progressYellowLeftEstimate(state, events, now)
+	if !ok {
+		return 0, false
+	}
+	return int(math.Round(avg * float64(left))), true
+}
+
+func progressObservedYellowAverage(events []cs.LogEntry, now time.Time) (float64, bool) {
+	start := progressLastResetIndex(events, now)
+	total, count := 0, 0
+	for _, entry := range events[start:] {
+		if entry.Timestamp.Time.After(now) {
+			break
+		}
+		if entry.EventType != 6 {
+			continue
+		}
+		card, ok := progressDrawCard(entry)
+		if !ok || !isYellowCard(card) {
+			continue
+		}
+		if delta, known := yellowRedDelta(card); known {
+			total += delta
+			count++
+		}
+	}
+	if count == 0 {
+		return 0, false
+	}
+	return float64(total) / float64(count), true
+}
+
+func progressYellowLeftEstimate(state progressDeckState, events []cs.LogEntry, now time.Time) (int, bool) {
+	if state.redYellowUnknown || state.redYellow <= 0 {
+		return 0, false
+	}
+	start := progressLastResetIndex(events, now)
+	reds, yellows := 0, 0
+	for _, entry := range events[start:] {
+		if entry.Timestamp.Time.After(now) {
+			break
+		}
+		if entry.EventType != 6 {
+			continue
+		}
+		card, ok := progressDrawCard(entry)
+		if !ok {
+			continue
+		}
+		switch {
+		case card == cs.CardRed:
+			reds++
+		case isYellowCard(card):
+			yellows++
+		}
+	}
+	if reds+yellows == 0 {
+		return 0, false
+	}
+	share := (float64(yellows) + 1) / float64(reds+yellows+2)
+	left := int(math.Round(share * float64(state.redYellow)))
+	return clampInt(left, 0, state.redYellow), true
+}
+
+func progressLastResetIndex(events []cs.LogEntry, now time.Time) int {
+	start := 0
+	for idx, entry := range events {
+		if entry.Timestamp.Time.After(now) {
+			break
+		}
+		if isDeckReset(entry.EventType) {
+			start = idx + 1
+		}
+	}
+	return start
+}
+
 // progressMaxTime is the worst-case remaining draw time: consuming cards plus
-// known stun losses, multiplied by the draw interval.
+// known stun losses and projected reds from yellows, multiplied by the draw
+// interval.
 func progressMaxTime(lock *cs.LoadedLock, state progressDeckState, events []cs.LogEntry, infos []progressEventInfo, now time.Time) (time.Duration, bool) {
 	if lock == nil || lock.Regularity <= 0 || lock.IsReady() || !state.totalExact || !progressCanFinish(lock, state) {
 		return 0, false
@@ -491,8 +612,12 @@ func progressMaxTime(lock *cs.LoadedLock, state progressDeckState, events []cs.L
 	if !ok {
 		return 0, false
 	}
-	draws := consuming + progressKnownStunLoss(events, infos, now)
+	yellow, _ := progressYellowProjection(lock, state, events, now)
+	draws := consuming + yellow + progressKnownStunLoss(events, infos, now)
 	if draws <= 0 {
+		draws = 0
+	}
+	if draws == 0 {
 		return 0, false
 	}
 	return time.Duration(draws*lock.Regularity) * time.Minute, true
