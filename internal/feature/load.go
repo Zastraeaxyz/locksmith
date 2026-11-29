@@ -155,7 +155,7 @@ func loadModalData(templateID cs.ID) *discordgo.InteractionResponseData {
 					Placeholder: "Leave blank when the lock has no passcode",
 					MinLength:   0,
 					MaxLength:   64,
-					Required:    false,
+					Required:    boolPtr(false),
 				},
 			}},
 		},

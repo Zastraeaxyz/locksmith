@@ -231,7 +231,7 @@ func documentModal(kind, current string) *discordgo.InteractionResponseData {
 						Style:       discordgo.TextInputParagraph,
 						Value:       current,
 						Placeholder: "Markdown you want to share",
-						Required:    false,
+						Required:    boolPtr(false),
 						MaxLength:   documentMaxLength,
 					},
 				},

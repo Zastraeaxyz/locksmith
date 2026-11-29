@@ -403,7 +403,7 @@ func (f *Feature) drawResetModal(s *discordgo.Session, i *discordgo.InteractionC
 						Placeholder: resetConfirmation,
 						MinLength:   len(resetConfirmation),
 						MaxLength:   20,
-						Required:    true,
+						Required:    boolPtr(true),
 					},
 				}},
 			},

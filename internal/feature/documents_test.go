@@ -62,7 +62,7 @@ func TestDocumentModalPrefill(t *testing.T) {
 	if input.MaxLength != documentMaxLength {
 		t.Fatalf("max length = %d", input.MaxLength)
 	}
-	if input.Required {
+	if input.Required == nil || *input.Required {
 		t.Fatal("input should allow an empty submission to clear the document")
 	}
 }

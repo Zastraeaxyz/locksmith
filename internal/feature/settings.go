@@ -156,7 +156,7 @@ func (f *Feature) openTimezoneModal(s *discordgo.Session, i *discordgo.Interacti
 							Placeholder: "Europe/Berlin, America/New_York, or UTC+2",
 							MinLength:   1,
 							MaxLength:   64,
-							Required:    true,
+							Required:    boolPtr(true),
 						},
 					},
 				},
@@ -478,5 +478,9 @@ func knownTimezone(lower string) (string, bool) {
 }
 
 func intPtr(value int) *int {
+	return &value
+}
+
+func boolPtr(value bool) *bool {
 	return &value
 }

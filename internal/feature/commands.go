@@ -238,7 +238,7 @@ func (f *Feature) handleLoginCommand(ctx context.Context, s *discordgo.Session, 
 							Placeholder: "Paste the code from your ChastiSafe profile",
 							MinLength:   1,
 							MaxLength:   512,
-							Required:    true,
+							Required:    boolPtr(true),
 						},
 					},
 				},
@@ -564,14 +564,17 @@ func (f *Feature) watchLock(ctx context.Context, s *discordgo.Session, userID st
 // has one home in selection.go.
 func modalValue(components []discordgo.MessageComponent, customID string) string {
 	for _, component := range components {
-		row, ok := component.(*discordgo.ActionsRow)
-		if !ok {
-			continue
-		}
-		for _, inner := range row.Components {
-			input, ok := inner.(*discordgo.TextInput)
-			if ok && input.CustomID == customID {
+		switch value := component.(type) {
+		case *discordgo.Label:
+			if input, ok := value.Component.(*discordgo.TextInput); ok && input.CustomID == customID {
 				return input.Value
+			}
+		case *discordgo.ActionsRow:
+			for _, inner := range value.Components {
+				input, ok := inner.(*discordgo.TextInput)
+				if ok && input.CustomID == customID {
+					return input.Value
+				}
 			}
 		}
 	}
