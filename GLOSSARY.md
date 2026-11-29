@@ -200,6 +200,11 @@ The record of a member's completed locks, newest first, shown by `/history`. A
 private reply includes lock codes; a public reply never does.
 _Avoid_: Lock log, archive
 
+**Lock stats**:
+The totals shown by `/stats`: total time locked, longest lock, and longest
+streak. Completed and running locks count; TEST and abandoned locks do not.
+_Avoid_: Stats, leaderboard
+
 **Document**:
 Member-authored markdown shown by `/profile`, `/rules`, or `/kinks`. A member has
 at most one of each kind.
@@ -212,3 +217,9 @@ A precise elapsed duration written out in hours and minutes, for example
 `2hrs 53min` or `1d 15hrs 56min`, instead of a rounded relative time such as
 "2 hours ago".
 _Avoid_: Relative time, timestamp
+
+**Streak**:
+A run of a member's locks joined when the next lock starts within 24 hours of
+the previous one ending. Streak length is the longest joined run, measured in
+full 24-hour periods. `/stats` shows it.
+_Avoid_: Chain, series

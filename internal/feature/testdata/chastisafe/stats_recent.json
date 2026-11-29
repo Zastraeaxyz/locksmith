@@ -1,0 +1,54 @@
+[
+  {
+    "lockid": "4b1c8a10-0000-4000-8000-000000000001",
+    "templateid": "7bf633a9-a640-63b5-d7c3-de598f1353eb",
+    "lockname": "First hold",
+    "lockee": "testuser#0",
+    "keyholder": "<self>",
+    "unlockreason": 0,
+    "rating": 0,
+    "loadtime": "2026-10-01T18:00:00Z",
+    "unlocktime": "2026-10-03T18:00:00Z",
+    "lockduration": 172800,
+    "lockpurpose": "CHASTITY"
+  },
+  {
+    "lockid": "4b1c8a10-0000-4000-8000-000000000002",
+    "templateid": "7bf633a9-a640-63b5-d7c3-de598f1353eb",
+    "lockname": "Second hold",
+    "lockee": "testuser#0",
+    "keyholder": "<self>",
+    "unlockreason": 1,
+    "rating": 0,
+    "loadtime": "2026-10-04T06:00:00Z",
+    "unlocktime": "2026-10-06T06:00:00Z",
+    "lockduration": 172800,
+    "lockpurpose": "CHASTITY"
+  },
+  {
+    "lockid": "4b1c8a10-0000-4000-8000-000000000003",
+    "templateid": "7bf633a9-a640-63b5-d7c3-de598f1353eb",
+    "lockname": "Test drive",
+    "lockee": "testuser#0",
+    "keyholder": "<self>",
+    "unlockreason": 0,
+    "rating": 0,
+    "loadtime": "2026-10-10T00:00:00Z",
+    "unlocktime": "2026-10-20T00:00:00Z",
+    "lockduration": 864000,
+    "lockpurpose": "TEST"
+  },
+  {
+    "lockid": "4b1c8a10-0000-4000-8000-000000000004",
+    "templateid": "7bf633a9-a640-63b5-d7c3-de598f1353eb",
+    "lockname": "Given up",
+    "lockee": "testuser#0",
+    "keyholder": "<self>",
+    "unlockreason": 2,
+    "rating": 0,
+    "loadtime": "2026-10-10T00:00:00Z",
+    "unlocktime": "2026-10-20T00:00:00Z",
+    "lockduration": 864000,
+    "lockpurpose": "CHASTITY"
+  }
+]

@@ -21,6 +21,20 @@ func TestSnapshot(t *testing.T) {
 		env.snapshot(t, "history_public", "history_public", env.feature.handleHistoryCommand)
 	})
 
+	t.Run("stats private", func(t *testing.T) {
+		env := newSnapshotEnv(t)
+		env.api.serve(t, http.MethodGet, testChastiSafeBaseURL+"/recent",
+			http.StatusOK, "chastisafe/stats_recent.json")
+		env.snapshot(t, "stats_private", "stats", env.feature.handleStatsCommand)
+	})
+
+	t.Run("stats public", func(t *testing.T) {
+		env := newSnapshotEnv(t)
+		env.api.serve(t, http.MethodGet, testChastiSafeBaseURL+"/recent",
+			http.StatusOK, "chastisafe/stats_recent.json")
+		env.snapshot(t, "stats_public", "stats_public", env.feature.handleStatsCommand)
+	})
+
 	t.Run("lock status", func(t *testing.T) {
 		env := newSnapshotEnv(t)
 		env.snapshot(t, "lock_status", "lock_status", env.feature.handleLockCommand)

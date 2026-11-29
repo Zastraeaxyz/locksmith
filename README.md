@@ -52,6 +52,7 @@ introduction, the user-install button, and a link to this repository.
 | `/lock deck [ref] [public]` | Shows the known deck composition as a grid of icons: revealed cards show their faces, and cards still in a hidden deck show their backs; `ref` suggests active card locks |
 | `/lock progress [ref] [days] [public]` | Shows a day-by-day report in your timezone of signed green and red deck changes, total deck changes, draws used, stun losses, per-card draws, yellow details, double up math, greens left, projected yellow reds, and estimated remaining time; a visible deck is exact, a hidden deck uses stored deck counts |
 | `/history [include_test] [include_old] [public]` | Your completed locks, newest first, with lock codes in a private reply |
+| `/stats [public]` | Your total time locked across completed and running locks, your longest lock, and your longest streak |
 | `/profile view [user]` | Shares a member's markdown profile in the chat |
 | `/profile edit` | Opens a prefilled modal to set your profile |
 | `/rules view [user]` | Shares a member's personal rules of play |
@@ -220,6 +221,12 @@ locks and locks older than a year are hidden by default; add
 `include_test:true` or `include_old:true` to bring them back, and `public:true`
 to post the reply in the channel without codes. `/lock status` also accepts
 `public:true`.
+
+`/stats` adds your completed locks to your running locks and shows total time
+locked, your longest lock, and your longest streak. `TEST` and abandoned locks
+are skipped. A new lock loaded within 24 hours of the previous lock ending
+keeps the streak going, and a streak counts full 24-hour periods, so a run
+under a day shows as under one day. `/stats` also accepts `public:true`.
 
 `/lock draw` posts a public draw board so the channel can watch the session.
 While the lock runs, the board has Draw and Stop. Only red, sticky, freeze,

@@ -11,6 +11,7 @@ Notable changes to Locksmith, newest first.
 - `/template delete` asks for a typed `YES DELETE` confirmation and warns that deleting a template can stop updates for lockees using it, and may stop actions such as reset.
 - `/settings` opens a private settings message. Its first setting is a timezone menu: pick a region and a city, or type an IANA name or an offset such as `UTC+2`. Zones show their current UTC offset, and the default is UTC. Settings are stored per member, survive `/logout`, and do not need a ChastiSafe login.
 - `/lock progress` breaks days at midnight in the timezone from `/settings` instead of always using UTC, and names the zone in the report when it is not UTC. `days` counts local days too.
+- `/stats` shows your total time locked, your longest lock, and your longest streak. It adds your completed locks to your running locks, skips TEST and abandoned locks, and counts a streak in full 24-hour days, where a new lock loaded within 24 hours of the previous one ending keeps the streak going. The reply is private unless you pass `public:true`.
 
 ### Fixed
 
