@@ -26,6 +26,7 @@ Notable changes to Locksmith, newest first.
 ### Changed
 
 - Keyholders can create and manage templates in Discord with `/template` instead of using chastisafe.com. The website still works. Template commands need the keyholder's own `/login`, because templates belong to their ChastiSafe account.
+- The `/template` forms now use select menus for type, status, visibility, start-frozen, contact, double-locking, lockee updates, and cumulative picks. Counts, durations, and penalties stay typed. The card editor keeps one button per card and opens a prefilled modal where minimum and maximum are changed directly.
 - Draws now mean ChastiSafe picks. Red, sticky, freeze, arctic, and stun consume a pick; green, yellow, double, reset, dice, pink, and go again do not. The draw board's used counter follows that rule, and `/lock progress` counts picks used and stun losses.
 - The documentation command is now `/help`. `/about` and `/help` are the two documentation commands. The old help guide is gone; the full command reference lives on `/help`, and `/about` carries the install and repository links. The private login reply still includes the short command guide.
 - The `/lock progress` remaining-time estimate now projects reds from the remaining yellows. It estimates the yellow share of the red/yellow pool, averages the known yellow red effects, and adds that projection to the consuming cards. Random yellows use the known average.

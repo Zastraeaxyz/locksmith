@@ -1,6 +1,7 @@
 package feature
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -451,5 +452,119 @@ func TestTemplatePrivateSurface(t *testing.T) {
 				t.Fatalf("templatePrivateSurface = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func templateLabelComponent(customID, value string, selectMenu bool) discordgo.MessageComponent {
+	if selectMenu {
+		return &discordgo.Label{
+			Label: customID,
+			Component: &discordgo.SelectMenu{
+				CustomID: customID,
+				Values:   []string{value},
+			},
+		}
+	}
+	return &discordgo.Label{
+		Label:     customID,
+		Component: &discordgo.TextInput{CustomID: customID, Value: value},
+	}
+}
+
+func TestModalLabelValues(t *testing.T) {
+	components := []discordgo.MessageComponent{
+		templateLabelComponent("kind", "timer", true),
+		templateLabelComponent("name", "Fresh Lock", false),
+	}
+	if got := modalChoiceValue(components, "kind"); got != "timer" {
+		t.Fatalf("select value = %q", got)
+	}
+	if got := modalValue(components, "name"); got != "Fresh Lock" {
+		t.Fatalf("text value = %q", got)
+	}
+}
+
+func TestTemplateBasicsModalUsesSelects(t *testing.T) {
+	session := &templateSession{id: "session", draft: newTemplateDraft(templateKindCard)}
+	data := templateBasicsModalData(session)
+	if len(data.Components) != 5 {
+		t.Fatalf("components = %d, want 5", len(data.Components))
+	}
+	selects := 0
+	texts := 0
+	for _, component := range data.Components {
+		label, ok := component.(*discordgo.Label)
+		if !ok {
+			t.Fatalf("component type = %T, want Label", component)
+		}
+		switch label.Component.(type) {
+		case *discordgo.SelectMenu:
+			selects++
+		case *discordgo.TextInput:
+			texts++
+		}
+	}
+	if selects != 2 || texts != 3 {
+		t.Fatalf("selects = %d, texts = %d, want 2 and 3", selects, texts)
+	}
+}
+
+func TestTemplateLoadingModalUsesSelects(t *testing.T) {
+	session := &templateSession{id: "session", draft: newTemplateDraft(templateKindCard)}
+	data := templateSectionModalData(session, templateSectionLoading)
+	if len(data.Components) != 5 {
+		t.Fatalf("components = %d, want 5", len(data.Components))
+	}
+	for _, component := range data.Components {
+		label, ok := component.(*discordgo.Label)
+		if !ok {
+			t.Fatalf("component type = %T, want Label", component)
+		}
+		menu, ok := label.Component.(*discordgo.SelectMenu)
+		if !ok {
+			t.Fatalf("%s is %T, want SelectMenu", label.Label, label.Component)
+		}
+		if menu.Required == nil || !*menu.Required {
+			t.Fatalf("%s is not required", label.Label)
+		}
+	}
+}
+
+func TestTemplateCardRulesModalUsesSelect(t *testing.T) {
+	session := &templateSession{id: "session", draft: newTemplateDraft(templateKindCard)}
+	data := templateSectionModalData(session, templateSectionTiming)
+	found := false
+	for _, component := range data.Components {
+		label, ok := component.(*discordgo.Label)
+		if !ok {
+			continue
+		}
+		menu, ok := label.Component.(*discordgo.SelectMenu)
+		if ok && menu.CustomID == "cumulative" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("card rules has no cumulative select")
+	}
+}
+
+func TestModalSubmitLabelUnmarshal(t *testing.T) {
+	raw := `{
+		"custom_id": "template:basic:session",
+		"components": [
+			{"type": 18, "label": "Lock type", "component": {"type": 3, "custom_id": "kind", "values": ["timer"]}},
+			{"type": 18, "label": "Lock name", "component": {"type": 4, "custom_id": "name", "value": "Fresh Lock"}}
+		]
+	}`
+	var data discordgo.ModalSubmitInteractionData
+	if err := json.Unmarshal([]byte(raw), &data); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got := modalChoiceValue(data.Components, "kind"); got != "timer" {
+		t.Fatalf("select value = %q, want timer", got)
+	}
+	if got := modalValue(data.Components, "name"); got != "Fresh Lock" {
+		t.Fatalf("text value = %q, want Fresh Lock", got)
 	}
 }

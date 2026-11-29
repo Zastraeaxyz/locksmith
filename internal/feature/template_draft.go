@@ -715,17 +715,6 @@ func templateGreensValue(greens int) string {
 	return strconv.Itoa(greens)
 }
 
-func templateVisibilityText(value string) string {
-	switch normalizeTriState(value) {
-	case templateYes:
-		return "hidden"
-	case templateRandom:
-		return "random"
-	default:
-		return "visible"
-	}
-}
-
 func parseTemplateTriState(raw string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case templateNo, "visible", "not frozen", "not cumulative":

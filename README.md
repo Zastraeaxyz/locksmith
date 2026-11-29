@@ -78,7 +78,9 @@ password inputs in modals, so this is the closest equivalent.
 Keyholders can create and edit templates on chastisafe.com or in Discord. The
 Discord form needs the keyholder's own `/login`, because a template belongs to
 their ChastiSafe account, not to a lockee's. Run it in a server channel or a DM
-with Locksmith; a group DM cannot keep the private reply private.
+with Locksmith; a group DM cannot keep the private reply private. Closed choices
+such as type, status, and visibility use select menus. Names, counts, durations,
+and penalties are typed.
 
 `/template create` opens a private form. Set the name and type first, then use
 the section buttons:
@@ -86,8 +88,9 @@ the section buttons:
 - **Basics**: name, description, status, and an optional passcode.
 - **Loading**: whether cards or the timer start visible, whether the lock starts
   frozen, contact-before-loading, double-locking, and lockee updates.
-- **Cards**: one range per card in the deck editor. **Card rules** sets greens
-  needed, the draw interval, and cumulative picks.
+- **Cards**: one range per card in the deck editor. Choose a card, then set its
+  minimum and maximum in the modal; setting both to 0 removes it. **Card rules**
+  sets greens needed, the draw interval, and cumulative picks.
 - **Timer**: the minimum and maximum timer.
 - **Check-ins**: period, tolerance, first check-in, and a missed penalty.
 - **Purposes**: the lock purposes a lockee may choose.
