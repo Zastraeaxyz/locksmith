@@ -106,8 +106,7 @@ func TestNotificationText(t *testing.T) {
 	text := notificationText(lock, now)
 	for _, want := range []string{
 		"Test card",
-		"2 draws available",
-		"of 3",
+		"2 draws available.",
 		"3 cards left",
 		"2 greens needed",
 		"Next draw <t:",
@@ -119,7 +118,7 @@ func TestNotificationText(t *testing.T) {
 			t.Errorf("notificationText missing %q:\n%s", want, text)
 		}
 	}
-	for _, bad := range []string{"2m", "in 2 minutes"} {
+	for _, bad := range []string{"2m", "in 2 minutes", "of 3"} {
 		if strings.Contains(text, bad) {
 			t.Errorf("notificationText still contains %q:\n%s", bad, text)
 		}

@@ -491,11 +491,7 @@ func nextFreezeCheckAt(since time.Time, interval time.Duration, now time.Time) (
 
 func notificationText(lock *cs.LoadedLock, now time.Time) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "**%s**: %s available", lockName(lock), drawsPhrase(lock.DrawsAvailable()))
-	if lock.MaxPicks > 0 {
-		fmt.Fprintf(&b, " of %d", lock.MaxPicks)
-	}
-	b.WriteString(".")
+	fmt.Fprintf(&b, "**%s**: %s available.", lockName(lock), drawsPhrase(lock.DrawsAvailable()))
 
 	var parts []string
 	if cards := cardsLeft(lock); cards > 0 {
