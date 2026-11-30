@@ -102,6 +102,9 @@ type progressDay struct {
 	hasState bool
 	hasStart bool
 	isToday  bool
+
+	frozen          time.Duration
+	frozenEstimated bool
 }
 
 // handleLockProgress shows a day-by-day deck report for one card lock.
@@ -262,6 +265,7 @@ func buildProgressReport(target *progressTarget, entries []cs.LogEntry, observat
 		ends, starts = progressStates(target.running, chronological, infos, observations, now, loc)
 	}
 	dayList := progressDays(chronological, infos, ends, starts, now, loc, days)
+	progressApplyFrozen(dayList, progressFreezeWindows(target.running, chronological, now), loc)
 
 	var sections []string
 	sections = append(sections, header)
@@ -608,6 +612,13 @@ func progressDayText(day progressDay, lock *cs.LoadedLock) string {
 	} else if tally.load {
 		b.WriteString("\nLock loaded; the deck started here.")
 	}
+	if day.frozen > 0 {
+		mark := ""
+		if day.frozenEstimated && day.frozen >= time.Minute {
+			mark = "~"
+		}
+		fmt.Fprintf(&b, "\n%sFrozen: %s%s.", progressEmojiPrefix(cs.CardFreeze), mark, elapsedLabel(day.frozen))
+	}
 
 	if day.hasState && !day.isToday {
 		b.WriteString("\nLeft: ")
@@ -656,9 +667,6 @@ type progressDayTally struct {
 	yellowRedAdd    int
 	yellowRedRemove int
 	yellowUnknown   int
-
-	sticky int
-	arctic int
 
 	stunCount   int
 	stunLost    int
@@ -722,12 +730,7 @@ func tallyProgressDay(events []cs.LogEntry, infos []progressEventInfo) progressD
 				tally.drawsUsed++
 			}
 			switch card {
-			case cs.CardSticky:
-				tally.sticky++
-				tally.counts[card]++
-				continue
-			case cs.CardArctic:
-				tally.arctic++
+			case cs.CardSticky, cs.CardArctic:
 				tally.counts[card]++
 				continue
 			case cs.CardDoubleUp:
@@ -819,16 +822,6 @@ func tallyProgressDay(events []cs.LogEntry, infos []progressEventInfo) progressD
 // detailText renders per-card counts and the double up math.
 func (t progressDayTally) detailText(lock *cs.LoadedLock) string {
 	var lines []string
-	if t.sticky > 0 || t.arctic > 0 {
-		var parts []string
-		if t.sticky > 0 {
-			parts = append(parts, fmt.Sprintf("%s %d sticky", cardEmojiMarkup(cs.CardSticky), t.sticky))
-		}
-		if t.arctic > 0 {
-			parts = append(parts, fmt.Sprintf("%s %d arctic", cardEmojiMarkup(cs.CardArctic), t.arctic))
-		}
-		lines = append(lines, "Returned: "+strings.Join(parts, " · ")+".")
-	}
 	if t.yellowCount > 0 {
 		lines = append(lines, fmt.Sprintf("%s %d · +%d/-%d · net %s",
 			cardEmojiMarkup(cs.CardYellow), t.yellowCount, t.yellowRedAdd, t.yellowRedRemove, signedDelta(t.yellowRedNet())))
@@ -859,17 +852,28 @@ func (t progressDayTally) detailText(lock *cs.LoadedLock) string {
 		if lock != nil && lock.Regularity > 0 && t.stunLost > 0 {
 			penalty = fmt.Sprintf(" (+%s)", elapsedLabel(time.Duration(t.stunLost*lock.Regularity)*time.Minute))
 		}
+		prefix := progressEmojiPrefix(cs.CardStun)
 		switch {
 		case t.stunLost > 0 && t.stunUnknown == 0:
-			lines = append(lines, fmt.Sprintf("⚡ Stun: -%d draws%s.", t.stunLost, penalty))
+			lines = append(lines, fmt.Sprintf("%s-%d draws%s.", prefix, t.stunLost, penalty))
 		case t.stunLost > 0:
-			lines = append(lines, fmt.Sprintf("⚡ Stun: -%d draws%s; another loss not recorded.", t.stunLost, penalty))
+			lines = append(lines, fmt.Sprintf("%s-%d draws%s; another loss not recorded.", prefix, t.stunLost, penalty))
 		default:
-			lines = append(lines, "⚡ Stun: no extra draws lost.")
+			lines = append(lines, prefix+"no extra draws lost.")
 		}
 	}
 	lines = append(lines, t.notes...)
 	return strings.Join(lines, "\n")
+}
+
+// progressEmojiPrefix returns a card emoji with a trailing space, or "" when
+// the app has not loaded it.
+func progressEmojiPrefix(card cs.Card) string {
+	markup := cardEmojiMarkup(card)
+	if markup == "" {
+		return ""
+	}
+	return markup + " "
 }
 
 // drawLine renders the day's draw counts.

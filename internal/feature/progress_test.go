@@ -164,6 +164,7 @@ func TestProgressTallyNetsYellows(t *testing.T) {
 		{EventType: 6, Card: "2", Actor: 2},
 		{EventType: 6, Card: "y", Actor: 2},
 		{EventType: 6, Card: "g", Actor: 2},
+		{EventType: 6, Card: "d", Actor: 2},
 		{EventType: 15, Card: "g", Amount: 1, Actor: 2},
 	}
 	infos := make([]progressEventInfo, len(events))
@@ -175,13 +176,13 @@ func TestProgressTallyNetsYellows(t *testing.T) {
 		t.Errorf("yellow net = %d, want +1", tally.yellowRedNet())
 	}
 	if tally.redsNet() != 3 {
-		t.Errorf("reds net = %d, want 3", tally.redsNet())
+		t.Errorf("reds net = %d, want 3 after excluding the double up", tally.redsNet())
 	}
 	if tally.greensNet() != 0 {
 		t.Errorf("greens net = %d, want 0 after put back", tally.greensNet())
 	}
-	if tally.drawnRemoved != 7 {
-		t.Errorf("drawn removed = %d, want 7", tally.drawnRemoved)
+	if tally.drawnRemoved != 8 {
+		t.Errorf("drawn removed = %d, want 8", tally.drawnRemoved)
 	}
 	if !strings.Contains(tally.detailText(nil), "net +1") {
 		t.Errorf("detail text missing yellow detail:\n%s", tally.detailText(nil))
@@ -605,6 +606,7 @@ func TestProgressForecastText(t *testing.T) {
 }
 
 func TestProgressStunDrawsUsed(t *testing.T) {
+	setProgressTestEmojis(t)
 	events := []cs.LogEntry{
 		{EventType: 6, Card: "g", Actor: 2},
 		{EventType: 6, Card: "r", Actor: 2},
@@ -621,8 +623,11 @@ func TestProgressStunDrawsUsed(t *testing.T) {
 		t.Fatalf("draws used = %d, want red, stun, and freeze", tally.drawsUsed)
 	}
 	text := tally.detailText(&cs.LoadedLock{Regularity: 60})
-	if !strings.Contains(text, "⚡ Stun: -3 draws (+3hrs).") {
+	if !strings.Contains(text, cardEmojiMarkup(cs.CardStun)+" -3 draws (+3hrs).") {
 		t.Fatalf("detail text = %q", text)
+	}
+	if strings.Contains(text, "⚡") {
+		t.Fatalf("detail text still uses the zap character: %q", text)
 	}
 }
 
@@ -794,5 +799,153 @@ func TestProgressYellowProjectionWithoutKnownYellow(t *testing.T) {
 	}
 	if projected, ok := progressYellowProjection(lock, state, nil, now); !ok || projected != 0 {
 		t.Fatalf("projection without a known effect = %d/%t, want 0", projected, ok)
+	}
+}
+
+func TestProgressFreezeWindows(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	lock := &cs.LoadedLock{Type: "card", Regularity: 60}
+	at := func(day, hour, minute int) cs.Time {
+		return cs.Time{Time: time.Date(2026, 12, day, hour, minute, 0, 0, time.UTC)}
+	}
+	events := []cs.LogEntry{
+		{Timestamp: at(1, 0, 0), EventType: 2},
+		{Timestamp: at(1, 2, 0), EventType: 3},
+		{Timestamp: at(1, 8, 0), EventType: 6, Card: "f"},
+		{Timestamp: at(1, 8, 30), EventType: 6, Card: "r"},
+		{Timestamp: at(1, 10, 0), EventType: 6, Card: "f"},
+		{Timestamp: at(1, 13, 0), EventType: 6, Card: "r"},
+		{Timestamp: at(1, 20, 0), EventType: 6, Card: "t"},
+		{Timestamp: at(2, 3, 0), EventType: 6, Card: "g"},
+	}
+	windows := progressFreezeWindows(lock, events, now)
+	if len(windows) != 4 {
+		t.Fatalf("freeze windows = %d, want 4: %+v", len(windows), windows)
+	}
+	want := []struct {
+		duration time.Duration
+		exact    bool
+	}{
+		{2 * time.Hour, true},
+		{2 * time.Hour, false},
+		{3 * time.Hour, false},
+		{4 * time.Hour, false},
+	}
+	for idx, expected := range want {
+		got := windows[idx]
+		if got.end.Sub(got.start) != expected.duration || got.exact != expected.exact {
+			t.Errorf("window %d = %s exact=%t, want %s exact=%t",
+				idx, got.end.Sub(got.start), got.exact, expected.duration, expected.exact)
+		}
+	}
+}
+
+func TestProgressFreezeOngoingUsesNow(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	start := now.Add(-time.Hour)
+	lock := &cs.LoadedLock{Type: "card", Regularity: 60, FrozenByCard: true}
+	events := []cs.LogEntry{{Timestamp: cs.Time{Time: start}, EventType: 6, Card: "f"}}
+	windows := progressFreezeWindows(lock, events, now)
+	if len(windows) != 1 {
+		t.Fatalf("freeze windows = %+v, want one", windows)
+	}
+	if windows[0].exact || !windows[0].start.Equal(start) || !windows[0].end.Equal(now) {
+		t.Fatalf("ongoing freeze = %+v, want %s to now", windows[0], start)
+	}
+}
+
+func TestProgressApplyFrozenSplitsAtMidnight(t *testing.T) {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatalf("LoadLocation: %v", err)
+	}
+	start := time.Date(2026, 11, 28, 22, 0, 0, 0, loc)
+	end := time.Date(2026, 11, 29, 2, 0, 0, 0, loc)
+	days := []progressDay{{key: "2026-11-28"}, {key: "2026-11-29"}}
+	progressApplyFrozen(days, []progressFreezeWindow{{start: start, end: end}}, loc)
+	for idx := range days {
+		if days[idx].frozen != 2*time.Hour || !days[idx].frozenEstimated {
+			t.Errorf("day %s frozen = %s estimated=%t, want 2hrs estimated",
+				days[idx].key, days[idx].frozen, days[idx].frozenEstimated)
+		}
+	}
+}
+
+func TestProgressDayShowsFrozenTime(t *testing.T) {
+	setProgressTestEmojis(t)
+	day := progressDay{
+		key:             "2026-11-28",
+		frozen:          3*time.Hour + 9*time.Minute,
+		frozenEstimated: true,
+	}
+	text := progressDayText(day, &cs.LoadedLock{Regularity: 60})
+	want := cardEmojiMarkup(cs.CardFreeze) + " Frozen: ~3hrs 9min."
+	if !strings.Contains(text, want) {
+		t.Fatalf("day text missing %q:\n%s", want, text)
+	}
+}
+
+func TestProgressDayOmitsReturnedAndKeepsRemoved(t *testing.T) {
+	setProgressTestEmojis(t)
+	events := []cs.LogEntry{
+		{EventType: 6, Card: "a", Actor: 2},
+		{EventType: 6, Card: "s", Actor: 2},
+		{EventType: 16, Card: "t", Amount: 1, Actor: 1},
+	}
+	text := tallyProgressDay(events, nil).detailText(nil)
+	if strings.Contains(text, "Returned") {
+		t.Fatalf("detail text still has a returned line:\n%s", text)
+	}
+	want := "Removed: " + cardEmojiMarkup(cs.CardStun) + " -1"
+	if !strings.Contains(text, want) {
+		t.Fatalf("detail text missing %q:\n%s", want, text)
+	}
+}
+
+func TestProgressFreezeWindowsRealSession(t *testing.T) {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatalf("LoadLocation: %v", err)
+	}
+	parse := func(value string) cs.Time {
+		at, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			t.Fatalf("Parse(%q): %v", value, err)
+		}
+		return cs.Time{Time: at}
+	}
+	events := []cs.LogEntry{
+		{Timestamp: parse("2026-11-26T18:24:36Z"), EventType: 6, Card: "f"},
+		{Timestamp: parse("2026-11-26T21:33:49Z"), EventType: 6, Card: "3"},
+		{Timestamp: parse("2026-11-27T16:23:41Z"), EventType: 6, Card: "t"},
+		{Timestamp: parse("2026-11-27T22:06:00Z"), EventType: 6, Card: "1"},
+		{Timestamp: parse("2026-11-28T13:01:35Z"), EventType: 6, Card: "f"},
+		{Timestamp: parse("2026-11-28T16:29:44Z"), EventType: 6, Card: "r"},
+		{Timestamp: parse("2026-11-28T16:29:49Z"), EventType: 6, Card: "t"},
+		{Timestamp: parse("2026-11-28T19:30:38Z"), EventType: 6, Card: "g"},
+		{Timestamp: parse("2026-11-29T03:19:44Z"), EventType: 6, Card: "a"},
+		{Timestamp: parse("2026-11-29T07:41:52Z"), EventType: 6, Card: "r"},
+		{Timestamp: parse("2026-11-29T14:48:05Z"), EventType: 6, Card: "f"},
+		{Timestamp: parse("2026-11-29T18:33:34Z"), EventType: 6, Card: "3"},
+	}
+	now := time.Date(2026, 11, 29, 20, 0, 0, 0, time.UTC)
+	lock := &cs.LoadedLock{Type: "card", Regularity: 60}
+	days := []progressDay{
+		{key: "2026-11-26"}, {key: "2026-11-27"},
+		{key: "2026-11-28"}, {key: "2026-11-29"},
+	}
+	progressApplyFrozen(days, progressFreezeWindows(lock, events, now), loc)
+
+	want := map[string]time.Duration{
+		"2026-11-26": 3*time.Hour + 9*time.Minute + 13*time.Second,
+		"2026-11-27": 4 * time.Hour,
+		"2026-11-28": 8*time.Hour + 9*time.Minute + 14*time.Second,
+		"2026-11-29": 6*time.Hour + 5*time.Minute + 13*time.Second,
+	}
+	for _, day := range days {
+		if day.frozen != want[day.key] || !day.frozenEstimated {
+			t.Errorf("day %s frozen = %s estimated=%t, want %s estimated",
+				day.key, day.frozen, day.frozenEstimated, want[day.key])
+		}
 	}
 }

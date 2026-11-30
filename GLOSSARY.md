@@ -110,7 +110,8 @@ _Avoid_: Finished, complete, done
 A lock state that blocks drawing and changes. It is set by the keyholder or by a
 freeze card. A card freeze lasts at least twice the lock's draw interval and at
 most four times it. Locksmith keeps watching a frozen lock and DMs the member
-when draws resume.
+when draws resume. `/lock progress` splits frozen time at local midnight, shows
+keyholder freezes exactly, and marks estimated card freezes with `~`.
 _Avoid_: Paused, locked out
 
 **Simulation**:
