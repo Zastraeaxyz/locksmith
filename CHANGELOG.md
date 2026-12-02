@@ -9,6 +9,10 @@ Notable changes to Locksmith, newest first.
 - Watched locks now DM the lockee when their keyholder changes the lock: adding or removing cards, including putting a green back, changing the deck, cards, timer, check-ins, hygiene, autoresets, resetting, unlocking, assigning tasks, or leaving a message. Keyholder draws are not treated as changes because the draw reminder already covers deck movement.
 - A keyholder freeze sends its own notification, and `/lock status` now says `Frozen by keyholder` with how long the freeze has held. Keyholder changes are grouped into one DM per check, and a newer change replaces the previous one like other notification DMs.
 
+### Fixed
+
+- `/history` now reports the real locked time from the load and unlock timestamps. ChastiSafe's `lockduration` field can be much shorter than the actual lock, which made a five day lock show as a couple of hours. `/lock log` uses the same corrected duration for previous locks.
+
 ## 2026-11-29
 
 ### Added

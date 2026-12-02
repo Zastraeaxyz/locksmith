@@ -159,6 +159,26 @@ func TestRenderHistoryLine(t *testing.T) {
 	}
 }
 
+func TestRenderHistoryUsesLoadToUnlockSpan(t *testing.T) {
+	now := historyTestNow()
+	lock := cs.RecentLock{
+		LockName:     "Long lock",
+		UnlockReason: cs.UnlockReasonCompleted,
+		LoadTime:     cs.Time{Time: now.Add(-(5*24*time.Hour + 2*time.Hour))},
+		UnlockTime:   cs.Time{Time: now},
+		// ChastiSafe's lockduration field can disagree with the timestamps.
+		LockDuration: int((2*time.Hour + 26*time.Minute).Seconds()),
+	}
+
+	text := renderHistory(historyView{entries: []cs.RecentLock{lock}}, false)
+	if !strings.Contains(text, "5d 2h") {
+		t.Errorf("history should use the load to unlock span:\n%s", text)
+	}
+	if strings.Contains(text, "2h 26m") {
+		t.Errorf("history used the misleading lockduration:\n%s", text)
+	}
+}
+
 func TestRenderHistoryHidesCodesWhenPublic(t *testing.T) {
 	text := renderHistory(historyView{entries: []cs.RecentLock{{
 		LockName:   "Short lock",
@@ -217,6 +237,50 @@ func TestRenderHistoryEmpty(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("hidden history missing %q:\n%s", want, text)
 		}
+	}
+}
+
+func TestRecentLockDuration(t *testing.T) {
+	now := historyTestNow()
+	tests := []struct {
+		name string
+		lock *cs.RecentLock
+		want time.Duration
+	}{
+		{
+			name: "load to unlock span",
+			lock: &cs.RecentLock{
+				LoadTime:     cs.Time{Time: now.Add(-48 * time.Hour)},
+				UnlockTime:   cs.Time{Time: now},
+				LockDuration: 60,
+			},
+			want: 48 * time.Hour,
+		},
+		{
+			name: "fallback to lockduration",
+			lock: &cs.RecentLock{
+				UnlockTime:   cs.Time{Time: now},
+				LockDuration: 7200,
+			},
+			want: 2 * time.Hour,
+		},
+		{
+			name: "inverted span falls back",
+			lock: &cs.RecentLock{
+				LoadTime:     cs.Time{Time: now},
+				UnlockTime:   cs.Time{Time: now.Add(-time.Hour)},
+				LockDuration: 3600,
+			},
+			want: time.Hour,
+		},
+		{name: "nil lock"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := recentLockDuration(tt.lock); got != tt.want {
+				t.Fatalf("recentLockDuration = %s, want %s", got, tt.want)
+			}
+		})
 	}
 }
 

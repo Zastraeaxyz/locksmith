@@ -302,7 +302,7 @@ func previousText(lock *cs.RecentLock) string {
 	if !lock.UnlockTime.IsZero() {
 		fmt.Fprintf(&b, "Unlocked: %s\n", fullTimestamp(lock.UnlockTime.Time))
 	}
-	fmt.Fprintf(&b, "Duration: %s\n", cs.FormatDuration(time.Duration(lock.LockDuration)*time.Second))
+	fmt.Fprintf(&b, "Duration: %s\n", cs.FormatDuration(recentLockDuration(lock)))
 	if lock.Rating != 0 {
 		fmt.Fprintf(&b, "Rating: %d\n", lock.Rating)
 	}

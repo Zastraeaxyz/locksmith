@@ -210,7 +210,7 @@ func historyLine(lock cs.RecentLock, showCode bool) string {
 			parts = append(parts, "code `"+code+"`")
 		}
 	}
-	if duration := historyDuration(time.Duration(lock.LockDuration) * time.Second); duration != "" {
+	if duration := historyDuration(recentLockDuration(&lock)); duration != "" {
 		parts = append(parts, duration)
 	}
 	parts = append(parts, cs.UnlockReasonString(lock.UnlockReason))
@@ -245,6 +245,25 @@ func historyPurposeTag(lock cs.RecentLock) string {
 		return ""
 	}
 	return purpose
+}
+
+// recentLockDuration is the wall-clock length of a completed lock. ChastiSafe's
+// lockduration field is not the total locked time, and the web client ignores
+// it, so use the load to unlock span and fall back to the field only when the
+// timestamps are missing.
+func recentLockDuration(lock *cs.RecentLock) time.Duration {
+	if lock == nil {
+		return 0
+	}
+	if !lock.LoadTime.IsZero() && !lock.UnlockTime.IsZero() {
+		if span := lock.UnlockTime.Sub(lock.LoadTime.Time); span > 0 {
+			return span
+		}
+	}
+	if lock.LockDuration > 0 {
+		return time.Duration(lock.LockDuration) * time.Second
+	}
+	return 0
 }
 
 // historyDuration renders a lock duration compactly, for example 2d 4h or
