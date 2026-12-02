@@ -16,9 +16,10 @@ import (
 // Notification kinds decide which messages replace each other. A newer
 // notification deletes the previous one of the same kind.
 const (
-	notificationKindDraw    = "draw"
-	notificationKindCheckin = "checkin"
-	notificationKindNotice  = "notice"
+	notificationKindDraw      = "draw"
+	notificationKindCheckin   = "checkin"
+	notificationKindNotice    = "notice"
+	notificationKindKeyholder = "keyholder"
 
 	// notificationMessageTTL is how long a notification DM stays before the
 	// bot deletes it. Notifications are transient by design.
@@ -174,11 +175,13 @@ func (f *Feature) checkNotification(ctx context.Context, s *discordgo.Session, n
 	f.observeLock(ctx, lock)
 	if lock.IsReady() {
 		f.clearNotificationMessages(ctx, s, userID)
+		n = f.notifyKeyholderChanges(ctx, s, client, userID, lock, n, now)
 		_ = f.sendNotification(ctx, s, userID, notificationKindNotice,
 			fmt.Sprintf("**%s** is ready to unlock, so notifications are off.", lockName(lock)), nil)
 		_ = f.store.Unsubscribe(ctx, userID)
 		return
 	}
+	n = f.notifyKeyholderChanges(ctx, s, client, userID, lock, n, now)
 	checkin, sendFailed := f.notifyCheckin(ctx, s, userID, lock, cred.ChastiSafeID, now, n)
 
 	if lock.IsFrozen() {
@@ -246,6 +249,162 @@ func (f *Feature) checkNotification(ctx context.Context, s *discordgo.Session, n
 	}
 	if !drawAttempted {
 		f.pingFreezeWindow(ctx, s, userID, lock, n, now)
+	}
+}
+
+// Keyholder log polling. A keyholder change is any log entry by the keyholder
+// other than a draw. Draws are play, and the draw notification already covers
+// deck movement, so they do not also produce a change DM.
+const (
+	keyholderLogPageSize     = 100
+	keyholderLogMaxPages     = 3
+	keyholderChangeLineLimit = 10
+)
+
+// notifyKeyholderChanges DMs the member about keyholder changes since the last
+// poll and advances the marker. A zero marker means the subscription predates
+// this tracking, so the first poll only records where the log ends and sends
+// nothing for the history.
+func (f *Feature) notifyKeyholderChanges(ctx context.Context, s *discordgo.Session, client *cs.Client, userID string, lock *cs.LoadedLock, n store.Notification, now time.Time) store.Notification {
+	if f == nil || f.store == nil || client == nil || lock == nil || lock.ID == "" {
+		return n
+	}
+	entries, err := f.keyholderLog(ctx, client, lock.ID, n.KeyholderSeenAt)
+	if err != nil {
+		f.log.Warn("loading keyholder changes", "user_id", userID, "lock_id", lock.ID.String(), "err", err)
+		return n
+	}
+	if n.KeyholderSeenAt.IsZero() {
+		seen := now
+		if len(entries) > 0 {
+			seen = entries[0].Timestamp.Time
+		}
+		n.KeyholderSeenAt = seen
+		f.saveKeyholderSeen(ctx, userID, lock.ID.String(), seen)
+		return n
+	}
+	if len(entries) == 0 {
+		return n
+	}
+
+	seen := entries[0].Timestamp.Time
+	changes := keyholderChanges(entries, n.KeyholderSeenAt)
+	if len(changes) == 0 {
+		// Lockee draws still move the log forward, so it is safe to jump the
+		// marker to the newest entry when no keyholder change was found.
+		n.KeyholderSeenAt = seen
+		f.saveKeyholderSeen(ctx, userID, lock.ID.String(), seen)
+		return n
+	}
+
+	if err := f.sendNotification(ctx, s, userID, notificationKindKeyholder,
+		keyholderChangeText(lock, changes), nil); err != nil {
+		f.log.Warn("sending a keyholder change notification", "user_id", userID, "err", err)
+		return n
+	}
+	n.KeyholderSeenAt = seen
+	f.saveKeyholderSeen(ctx, userID, lock.ID.String(), seen)
+	f.track("notify keyholder change")
+	for _, entry := range changes {
+		if entry.EventType == 2 {
+			f.track("notify keyholder freeze")
+			break
+		}
+	}
+	f.log.Info("keyholder change notification sent",
+		"user_id", userID,
+		"lock_id", lock.ID.String(),
+		"changes", len(changes),
+	)
+	return n
+}
+
+// keyholderLog reads the newest log pages until it reaches the marker. The
+// newest entries come first, so a page whose oldest entry is not newer than
+// the marker ends the search.
+func (f *Feature) keyholderLog(ctx context.Context, client *cs.Client, lockID cs.ID, since time.Time) ([]cs.LogEntry, error) {
+	var out []cs.LogEntry
+	for page := 0; page < keyholderLogMaxPages; page++ {
+		entries, err := client.Log(ctx, lockID, page*keyholderLogPageSize, keyholderLogPageSize)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, entries...)
+		if len(entries) < keyholderLogPageSize {
+			break
+		}
+		if since.IsZero() {
+			break
+		}
+		if oldest := entries[len(entries)-1].Timestamp.Time; !oldest.After(since) {
+			break
+		}
+	}
+	return out, nil
+}
+
+// keyholderChanges picks the keyholder's non-draw events newer than the marker
+// and returns them oldest first.
+func keyholderChanges(entries []cs.LogEntry, since time.Time) []cs.LogEntry {
+	var out []cs.LogEntry
+	for _, entry := range entries {
+		if entry.Actor != 1 || entry.EventType == 6 {
+			continue
+		}
+		if !entry.Timestamp.Time.After(since) {
+			continue
+		}
+		out = append(out, entry)
+	}
+	for left, right := 0, len(out)-1; left < right; left, right = left+1, right-1 {
+		out[left], out[right] = out[right], out[left]
+	}
+	return out
+}
+
+// keyholderChangeText renders one DM for every change found in a poll.
+func keyholderChangeText(lock *cs.LoadedLock, entries []cs.LogEntry) string {
+	name := lockName(lock)
+	if len(entries) == 1 && entries[0].EventType == 2 {
+		return fmt.Sprintf("**%s** was frozen by your keyholder. It stays frozen until they unfreeze it.", name)
+	}
+	if len(entries) == 1 {
+		return fmt.Sprintf("**%s**: %s.", name, keyholderChangeLine(entries[0]))
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "**%s** was changed by your keyholder:", name)
+	for idx, entry := range entries {
+		if idx == keyholderChangeLineLimit {
+			fmt.Fprintf(&b, "\n• and %d more change%s", len(entries)-keyholderChangeLineLimit,
+				plural(len(entries)-keyholderChangeLineLimit))
+			break
+		}
+		b.WriteString("\n• ")
+		b.WriteString(keyholderChangeLine(entry))
+	}
+	return b.String()
+}
+
+// keyholderChangeLine gives freezes and unfreezes clearer wording than the
+// shared log text. Every other event uses the same sentence as /lock log.
+func keyholderChangeLine(entry cs.LogEntry) string {
+	switch entry.EventType {
+	case 2:
+		return "Keyholder froze the lock"
+	case 3:
+		return "Keyholder unfroze the lock"
+	default:
+		if text := strings.TrimSpace(cs.LogEntryText(entry)); text != "" {
+			return text
+		}
+		return "Keyholder changed the lock"
+	}
+}
+
+func (f *Feature) saveKeyholderSeen(ctx context.Context, userID, lockID string, at time.Time) {
+	if err := f.store.RecordKeyholderSeen(ctx, userID, lockID, at); err != nil {
+		f.log.Warn("updating the keyholder change marker", "user_id", userID, "err", err)
 	}
 }
 

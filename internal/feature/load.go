@@ -427,7 +427,7 @@ func loadResultText(lock *cs.LoadedLock, chastisafeID, code string, watched bool
 	}
 	b.WriteString("\n")
 	if watched {
-		b.WriteString("Reminders are on: I will DM you when a draw is ready or a check-in is due.")
+		b.WriteString("Reminders are on: I will DM you when a draw is ready, a check-in is due, or your keyholder changes the lock.")
 	} else {
 		b.WriteString("Reminders could not be turned on now; I will restore them the next time I start.")
 	}

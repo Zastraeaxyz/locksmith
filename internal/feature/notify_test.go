@@ -2,12 +2,16 @@ package feature
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/bwmarrin/discordgo"
 	cs "github.com/zastraeaxyz/chastisafe-go"
 
 	"locksmith/internal/store"
@@ -561,6 +565,198 @@ func TestPingFreezeWindowSkipsAClearedNotice(t *testing.T) {
 	}
 	if !stored.FreezeStartAt.IsZero() || !stored.FreezePingAt.IsZero() {
 		t.Fatalf("cleared notice was restored: %+v", stored)
+	}
+}
+
+func TestKeyholderChangesFiltersAndOrders(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	since := now.Add(-time.Hour)
+	entries := []cs.LogEntry{
+		{Timestamp: cs.Time{Time: now}, Actor: 1, EventType: 15, Card: "g", Amount: 1},
+		{Timestamp: cs.Time{Time: now.Add(-time.Second)}, Actor: 1, EventType: 2},
+		{Timestamp: cs.Time{Time: now.Add(-2 * time.Second)}, Actor: 1, EventType: 6, Card: "r"},
+		{Timestamp: cs.Time{Time: now.Add(-3 * time.Second)}, Actor: 2, EventType: 15, Card: "r"},
+		{Timestamp: cs.Time{Time: since}, Actor: 1, EventType: 19, Amount: 3600},
+		{Timestamp: cs.Time{Time: since.Add(-time.Second)}, Actor: 1, EventType: 30},
+	}
+
+	got := keyholderChanges(entries, since)
+	if len(got) != 2 {
+		t.Fatalf("changes = %+v, want the green and the freeze", got)
+	}
+	if got[0].EventType != 2 || got[1].EventType != 15 {
+		t.Fatalf("changes are not oldest first: %+v", got)
+	}
+}
+
+func TestKeyholderChangesKeepsEventsInTheSameSecond(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	since := now.Add(-time.Minute)
+	entries := []cs.LogEntry{
+		{Timestamp: cs.Time{Time: now}, Actor: 1, EventType: 16, Card: "r", Amount: 2},
+		{Timestamp: cs.Time{Time: now}, Actor: 1, EventType: 15, Card: "g", Amount: 1},
+	}
+
+	if got := keyholderChanges(entries, since); len(got) != 2 {
+		t.Fatalf("same-second changes = %+v, want both", got)
+	}
+}
+
+func TestKeyholderChangeText(t *testing.T) {
+	lock := &cs.LoadedLock{LockName: "Night cage"}
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+
+	text := keyholderChangeText(lock, []cs.LogEntry{{EventType: 2}})
+	if !strings.Contains(text, "**Night cage** was frozen by your keyholder") {
+		t.Fatalf("freeze text = %q", text)
+	}
+
+	text = keyholderChangeText(lock, []cs.LogEntry{{Timestamp: cs.Time{Time: now}, Actor: 1, EventType: 15, Card: "g", Amount: 1}})
+	if !strings.Contains(text, "Keyholder added 1 green to the deck") {
+		t.Fatalf("green text = %q", text)
+	}
+
+	text = keyholderChangeText(lock, []cs.LogEntry{
+		{Timestamp: cs.Time{Time: now}, Actor: 1, EventType: 2},
+		{Timestamp: cs.Time{Time: now}, Actor: 1, EventType: 15, Card: "g", Amount: 1},
+	})
+	for _, want := range []string{"was changed by your keyholder", "Keyholder froze the lock", "Keyholder added 1 green to the deck"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("multi-change text missing %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestKeyholderChangeTextCapsTheList(t *testing.T) {
+	lock := &cs.LoadedLock{LockName: "Night cage"}
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	entries := make([]cs.LogEntry, keyholderChangeLineLimit+2)
+	for idx := range entries {
+		entries[idx] = cs.LogEntry{
+			Timestamp: cs.Time{Time: now},
+			Actor:     1,
+			EventType: 15,
+			Card:      "g",
+			Amount:    1,
+		}
+	}
+
+	text := keyholderChangeText(lock, entries)
+	if !strings.Contains(text, "and 2 more changes") {
+		t.Fatalf("capped text = %q", text)
+	}
+	if strings.Count(text, "Keyholder added 1 green") != keyholderChangeLineLimit {
+		t.Fatalf("line count = %d, want %d", strings.Count(text, "Keyholder added 1 green"), keyholderChangeLineLimit)
+	}
+}
+
+func TestKeyholderLogPagesUntilTheMarker(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	since := now.Add(-time.Hour)
+	api := newFakeAPI()
+
+	page := make([]map[string]any, keyholderLogPageSize)
+	for idx := range page {
+		page[idx] = map[string]any{
+			"timestamp":  now.Add(-time.Duration(idx) * time.Second).Unix(),
+			"actor":      2,
+			"event_type": 6,
+		}
+	}
+	older := []map[string]any{
+		{"timestamp": since.Add(time.Minute).Unix(), "actor": 1, "event_type": 15, "card": "g", "amount": 1},
+		{"timestamp": since.Unix(), "actor": 1, "event_type": 2},
+	}
+	first, err := json.Marshal(page)
+	if err != nil {
+		t.Fatalf("marshalling the first page: %v", err)
+	}
+	second, err := json.Marshal(older)
+	if err != nil {
+		t.Fatalf("marshalling the second page: %v", err)
+	}
+	api.serveSequence(t, http.MethodPost, testChastiSafeBaseURL+"/log", 0, first, second)
+
+	client := freezeTestClient(t, api)
+	f := &Feature{log: slog.Default()}
+	entries, err := f.keyholderLog(context.Background(), client, "lock-1", since)
+	if err != nil {
+		t.Fatalf("keyholderLog: %v", err)
+	}
+	if len(entries) != keyholderLogPageSize+len(older) {
+		t.Fatalf("entries = %d, want %d", len(entries), keyholderLogPageSize+len(older))
+	}
+}
+
+func TestNotifyKeyholderChangesSendsAndAdvancesMarker(t *testing.T) {
+	ctx := context.Background()
+	api := newFakeAPI()
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	since := now.Add(-time.Minute)
+	newest := now.Add(-time.Second)
+
+	logBody := []byte(fmt.Sprintf(`[
+		{"timestamp":%d,"actor":1,"event_type":15,"card":"g","amount":1},
+		{"timestamp":%d,"actor":1,"event_type":6,"card":"r"},
+		{"timestamp":%d,"actor":2,"event_type":6,"card":"g"}
+	]`, newest.Unix(), newest.Add(-time.Second).Unix(), newest.Add(-2*time.Second).Unix()))
+	api.serveBody(t, http.MethodPost, testChastiSafeBaseURL+"/log", http.StatusOK, logBody)
+	api.serveBody(t, http.MethodPost, testDiscordAPI+"/users/@me/channels", http.StatusOK,
+		[]byte(`{"id":"dm-1"}`))
+	api.serveBody(t, http.MethodPost, testDiscordAPI+"/channels/dm-1/messages", http.StatusOK,
+		[]byte(`{"id":"m-1","channel_id":"dm-1"}`))
+
+	st := openNotificationStore(t)
+	if err := st.Watch(ctx, store.Watch{
+		DiscordUserID:   "user-1",
+		LockID:          "lock-1",
+		NextCheckAt:     now,
+		KeyholderSeenAt: since,
+	}); err != nil {
+		t.Fatalf("Watch: %v", err)
+	}
+	n, err := st.Notification(ctx, "user-1")
+	if err != nil || n == nil {
+		t.Fatalf("Notification: %v, %+v", err, n)
+	}
+
+	session, err := discordgo.New("Bot test-token")
+	if err != nil {
+		t.Fatalf("discordgo.New: %v", err)
+	}
+	session.Client = &http.Client{Transport: api}
+
+	f := &Feature{store: st, now: func() time.Time { return now }, log: slog.Default()}
+	client := freezeTestClient(t, api)
+	lock := &cs.LoadedLock{ID: "lock-1", LockName: "Night cage", Type: "card"}
+
+	got := f.notifyKeyholderChanges(ctx, session, client, "user-1", lock, *n, now)
+	if !got.KeyholderSeenAt.Equal(newest) {
+		t.Fatalf("marker = %v, want %v", got.KeyholderSeenAt, newest)
+	}
+	stored, err := st.Notification(ctx, "user-1")
+	if err != nil || stored == nil {
+		t.Fatalf("Notification after a change: %v, %+v", err, stored)
+	}
+	if !stored.KeyholderSeenAt.Equal(newest) {
+		t.Fatalf("stored marker = %v, want %v", stored.KeyholderSeenAt, newest)
+	}
+	messages, err := st.NotificationMessages(ctx, "user-1")
+	if err != nil {
+		t.Fatalf("NotificationMessages: %v", err)
+	}
+	if len(messages) != 1 || messages[0].Kind != notificationKindKeyholder {
+		t.Fatalf("messages = %+v, want one keyholder DM", messages)
+	}
+
+	// The same log cannot produce the same DM twice.
+	f.notifyKeyholderChanges(ctx, session, client, "user-1", lock, *stored, now)
+	messages, err = st.NotificationMessages(ctx, "user-1")
+	if err != nil {
+		t.Fatalf("NotificationMessages after a second poll: %v", err)
+	}
+	if len(messages) != 1 {
+		t.Fatalf("second poll duplicated the DM: %+v", messages)
 	}
 }
 

@@ -553,10 +553,11 @@ func (f *Feature) watchLock(ctx context.Context, s *discordgo.Session, userID st
 		}
 	}
 	return f.store.Watch(ctx, store.Watch{
-		DiscordUserID: userID,
-		LockID:        lock.ID.String(),
-		LastDraws:     string(lock.Draws),
-		NextCheckAt:   next,
+		DiscordUserID:   userID,
+		LockID:          lock.ID.String(),
+		LastDraws:       string(lock.Draws),
+		NextCheckAt:     next,
+		KeyholderSeenAt: now.Add(-time.Second),
 	})
 }
 

@@ -53,7 +53,7 @@ func guideText() string {
 	b.WriteString("• `/lock checkin [ref]` records a check-in when one is due.\n")
 	b.WriteString("• `/lock log`, `/lock deck`, and `/lock progress` show draws, decks, and daily net progress.\n")
 	b.WriteString("• `/lock share ref:<template>` lets keyholders post a lock with load buttons.\n")
-	b.WriteString("• `/lock notify [enabled]` turns DM reminders on or off for locks loaded in the app. `/lock load` locks are watched automatically.\n")
+	b.WriteString("• `/lock notify [enabled]` turns DM reminders on or off for locks loaded in the app. `/lock load` locks are watched automatically, and keyholder changes and freezes are included.\n")
 	b.WriteString("• `/history` lists your completed locks. A private reply includes their codes.\n")
 	b.WriteString("• `/profile`, `/rules`, and `/kinks` view or edit your markdown documents.\n")
 	b.WriteString("• `/help` explains every command, card, and button in detail.\n")

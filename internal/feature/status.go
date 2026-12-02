@@ -166,15 +166,19 @@ func stateLine(lock *cs.LoadedLock, opts statusOptions) string {
 	switch {
 	case lock.IsFrozen():
 		state := opts.freeze[lock.ID]
+		frozen := ":ice_cube: Frozen"
+		if lock.FrozenByKeyholder {
+			frozen = ":ice_cube: Frozen by keyholder"
+		}
 		switch {
 		case state.pastMaximum:
 			// The freeze cannot still be running. Say it is frozen because the
 			// API says so, but never claim a duration past the maximum.
-			parts = append(parts, ":ice_cube: Frozen")
+			parts = append(parts, frozen)
 		case !state.since.IsZero():
-			parts = append(parts, ":ice_cube: Frozen for "+elapsedLabel(opts.now.Sub(state.since)))
+			parts = append(parts, frozen+" for "+elapsedLabel(opts.now.Sub(state.since)))
 		default:
-			parts = append(parts, ":ice_cube: Frozen")
+			parts = append(parts, frozen)
 		}
 	case lock.IsReady():
 		parts = append(parts, ":unlocked: Ready to unlock")

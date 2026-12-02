@@ -292,6 +292,89 @@ func TestFreezeRoundTrip(t *testing.T) {
 	}
 }
 
+func TestKeyholderSeenRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	first := now.Add(-time.Hour)
+
+	if err := st.Watch(ctx, Watch{
+		DiscordUserID:   "user-1",
+		LockID:          "lock-1",
+		NextCheckAt:     now,
+		KeyholderSeenAt: first,
+	}); err != nil {
+		t.Fatalf("Watch: %v", err)
+	}
+	got, err := st.Notification(ctx, "user-1")
+	if err != nil || got == nil {
+		t.Fatalf("Notification: %v, %+v", err, got)
+	}
+	if !got.KeyholderSeenAt.Equal(first) {
+		t.Fatalf("keyholder marker = %v, want %v", got.KeyholderSeenAt, first)
+	}
+
+	// Re-watching the same lock keeps the marker.
+	second := first.Add(30 * time.Minute)
+	if err := st.Watch(ctx, Watch{
+		DiscordUserID:   "user-1",
+		LockID:          "lock-1",
+		NextCheckAt:     now,
+		KeyholderSeenAt: second,
+	}); err != nil {
+		t.Fatalf("Watch again: %v", err)
+	}
+	got, err = st.Notification(ctx, "user-1")
+	if err != nil || got == nil {
+		t.Fatalf("Notification after re-watch: %v, %+v", err, got)
+	}
+	if !got.KeyholderSeenAt.Equal(first) {
+		t.Fatalf("re-watch moved the keyholder marker: %+v", got)
+	}
+
+	// A poll for another lock cannot move the watched lock's marker.
+	if err := st.RecordKeyholderSeen(ctx, "user-1", "lock-2", second); err != nil {
+		t.Fatalf("RecordKeyholderSeen for another lock: %v", err)
+	}
+	got, err = st.Notification(ctx, "user-1")
+	if err != nil || got == nil {
+		t.Fatalf("Notification after a stale marker: %v, %+v", err, got)
+	}
+	if !got.KeyholderSeenAt.Equal(first) {
+		t.Fatalf("stale lock moved the marker: %+v", got)
+	}
+
+	// Recording the watched lock's marker advances it.
+	if err := st.RecordKeyholderSeen(ctx, "user-1", "lock-1", second); err != nil {
+		t.Fatalf("RecordKeyholderSeen: %v", err)
+	}
+	got, err = st.Notification(ctx, "user-1")
+	if err != nil || got == nil {
+		t.Fatalf("Notification after a marker update: %v, %+v", err, got)
+	}
+	if !got.KeyholderSeenAt.Equal(second) {
+		t.Fatalf("keyholder marker after update = %+v", got)
+	}
+
+	// A new lock starts with its own marker.
+	third := second.Add(time.Hour)
+	if err := st.Watch(ctx, Watch{
+		DiscordUserID:   "user-1",
+		LockID:          "lock-2",
+		NextCheckAt:     now,
+		KeyholderSeenAt: third,
+	}); err != nil {
+		t.Fatalf("Watch new lock: %v", err)
+	}
+	got, err = st.Notification(ctx, "user-1")
+	if err != nil || got == nil {
+		t.Fatalf("Notification after new lock: %v, %+v", err, got)
+	}
+	if got.LockID != "lock-2" || !got.KeyholderSeenAt.Equal(third) {
+		t.Fatalf("new lock keyholder marker = %+v", got)
+	}
+}
+
 func TestRecordSeenDrawClearsTheFreeze(t *testing.T) {
 	ctx := context.Background()
 	st := openTestStore(t)

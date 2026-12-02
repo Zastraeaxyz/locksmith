@@ -13,7 +13,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 10
+const schemaVersion = 11
 
 // Store is the SQLite-backed persistence layer.
 type Store struct {
@@ -55,6 +55,10 @@ type Notification struct {
 	// FreezePingAt is when the guaranteed freeze notification is due. Zero
 	// means no ping is pending for the tracked freeze.
 	FreezePingAt time.Time
+
+	// KeyholderSeenAt is the log timestamp up to which keyholder changes have
+	// been handled. Zero means the marker has not been set yet.
+	KeyholderSeenAt time.Time
 }
 
 // Watch starts or refreshes a member's draw subscription for one lock. It
@@ -65,6 +69,9 @@ type Watch struct {
 	LockID        string
 	LastDraws     string
 	NextCheckAt   time.Time
+	// KeyholderSeenAt starts the keyholder change marker for a new watch. A
+	// watch on the same lock keeps the marker it already has.
+	KeyholderSeenAt time.Time
 }
 
 // Freeze records the freeze a watched lock is in. StartAt is the log
@@ -366,6 +373,13 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		}
 	}
 
+	if version < 11 {
+		if _, err := tx.ExecContext(ctx,
+			`ALTER TABLE notifications ADD COLUMN keyholder_seen_at INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+	}
+
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
 		return err
 	}
@@ -441,8 +455,8 @@ func (s *Store) Watch(ctx context.Context, w Watch) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO notifications (
 			discord_user_id, lock_id, last_draws, last_picks, last_notified_at,
-			next_check_at, checkin_due_at, checkin_stage
-		) VALUES (?, ?, ?, 0, 0, ?, 0, '')
+			next_check_at, checkin_due_at, checkin_stage, keyholder_seen_at
+		) VALUES (?, ?, ?, 0, 0, ?, 0, '', ?)
 		ON CONFLICT(discord_user_id) DO UPDATE SET
 			lock_id = excluded.lock_id,
 			last_draws = excluded.last_draws,
@@ -460,8 +474,12 @@ func (s *Store) Watch(ctx context.Context, w Watch) error {
 				THEN notifications.freeze_start_at ELSE 0 END,
 			freeze_ping_at = CASE
 				WHEN notifications.lock_id = excluded.lock_id
-				THEN notifications.freeze_ping_at ELSE 0 END`,
+				THEN notifications.freeze_ping_at ELSE 0 END,
+			keyholder_seen_at = CASE
+				WHEN notifications.lock_id = excluded.lock_id
+				THEN notifications.keyholder_seen_at ELSE excluded.keyholder_seen_at END`,
 		w.DiscordUserID, w.LockID, w.LastDraws, w.NextCheckAt.Unix(),
+		unixSeconds(w.KeyholderSeenAt),
 	)
 	return err
 }
@@ -514,6 +532,18 @@ func (s *Store) ClearFreeze(ctx context.Context, discordUserID, lockID string) e
 		UPDATE notifications
 		SET freeze_start_at = 0, freeze_ping_at = 0
 		WHERE discord_user_id = ? AND lock_id = ?`, discordUserID, lockID)
+	return err
+}
+
+// RecordKeyholderSeen stores the log moment up to which keyholder changes have
+// been handled. It only touches the named lock, so a stale poll cannot move the
+// marker on a lock the member has just started watching.
+func (s *Store) RecordKeyholderSeen(ctx context.Context, discordUserID, lockID string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE notifications
+		SET keyholder_seen_at = ?
+		WHERE discord_user_id = ? AND lock_id = ?`,
+		unixSeconds(at), discordUserID, lockID)
 	return err
 }
 
@@ -688,7 +718,7 @@ func (s *Store) Notification(ctx context.Context, discordUserID string) (*Notifi
 	row := s.db.QueryRowContext(ctx, `
 		SELECT discord_user_id, lock_id, last_draws, last_picks, last_notified_at,
 			next_check_at, created_at, checkin_due_at, checkin_stage,
-			freeze_start_at, freeze_ping_at
+			freeze_start_at, freeze_ping_at, keyholder_seen_at
 		FROM notifications WHERE discord_user_id = ?`, discordUserID)
 	return scanNotification(row)
 }
@@ -698,7 +728,7 @@ func (s *Store) DueNotifications(ctx context.Context, now time.Time) ([]Notifica
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT discord_user_id, lock_id, last_draws, last_picks, last_notified_at,
 			next_check_at, created_at, checkin_due_at, checkin_stage,
-			freeze_start_at, freeze_ping_at
+			freeze_start_at, freeze_ping_at, keyholder_seen_at
 		FROM notifications
 		WHERE next_check_at <= ?
 		ORDER BY next_check_at`, now.Unix())
@@ -731,10 +761,11 @@ func scanNotification(row scanner) (*Notification, error) {
 		lastNotified, nextCheck, created int64
 		checkinDue                       int64
 		freezeStart, freezePing          int64
+		keyholderSeen                    int64
 	)
 	err := row.Scan(&n.DiscordUserID, &n.LockID, &n.LastDraws, &n.LastPicks,
 		&lastNotified, &nextCheck, &created, &checkinDue, &n.CheckinStage,
-		&freezeStart, &freezePing)
+		&freezeStart, &freezePing, &keyholderSeen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -755,6 +786,10 @@ func scanNotification(row scanner) (*Notification, error) {
 	n.FreezePingAt = time.Time{}
 	if freezePing != 0 {
 		n.FreezePingAt = time.Unix(freezePing, 0).UTC()
+	}
+	n.KeyholderSeenAt = time.Time{}
+	if keyholderSeen != 0 {
+		n.KeyholderSeenAt = time.Unix(keyholderSeen, 0).UTC()
 	}
 	return &n, nil
 }

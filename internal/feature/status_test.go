@@ -138,7 +138,7 @@ func TestStatusFrozenSince(t *testing.T) {
 		now,
 	))
 
-	if !strings.Contains(text, ":ice_cube: Frozen for 2hrs") {
+	if !strings.Contains(text, ":ice_cube: Frozen by keyholder for 2hrs") {
 		t.Errorf("status missing frozen duration:\n%s", text)
 	}
 	if strings.Contains(text, ":ice_cube: Frozen for <t:") {
